@@ -29,15 +29,24 @@ macOS doesn’t support arbitrary video wallpapers natively. Existing options ca
 - Desktop only (no lock screen wallpaper)
 - Same video on every display (no per-display folders yet)
 - No menu bar or wallpaper restore yet
-- Not packaged/signed/notarized yet
+- No prebuilt signed/notarized download yet (Homebrew builds from source)
 
-## Quick start
+## Install
 
-### Requirements
+### Homebrew
+```bash
+brew install amith-abey-stephen/tap/wallvid
+wallvid
+```
+Homebrew builds it from source on your Mac (about a minute), so nothing prebuilt is downloaded and Gatekeeper has nothing to block. Uninstall with `wallvid login off && wallvid stop && brew uninstall wallvid`.
+
+### From source
+
+#### Requirements
 - macOS 14+
 - Xcode Command Line Tools (Swift 5.9+)
 
-### Build
+#### Build
 ```bash
 git clone <your-repo-url>
 cd wallvid
@@ -104,7 +113,8 @@ MVP goals:
 - ~~Playlist controls (`pause/resume/next/stop/status`)~~ ✅
 - ~~Pause on covered/lock/sleep/low-power~~ ✅ (power numbers still to be measured)
 - ~~Launch at login~~ ✅ (LaunchAgent plist; `SMAppService` once there's an app bundle)
-- Homebrew cask + signed/notarized release
+- ~~Homebrew install~~ ✅ (formula that builds from source)
+- Signed/notarized prebuilt binary (needs a Developer ID certificate)
 
 Planned later:
 - Menu bar UI
@@ -149,6 +159,16 @@ Contributions are welcome.
 - Don’t add telemetry, analytics, or network calls.
 - Be careful with power: avoid polling/timers where notifications exist.
 - For UI/behavior changes, include a short before/after note or screenshot/video.
+
+### Releasing
+1. Bump `version` in `Sources/wallvid/main.swift`, commit, then tag and push:
+   ```bash
+   git tag v0.1.0 && git push origin master v0.1.0
+   ```
+2. Regenerate the formula in the tap repo (`github.com/Amith-Abey-Stephen/homebrew-tap`) and push it:
+   ```bash
+   scripts/make-formula.sh 0.1.0 > ../homebrew-tap/Formula/wallvid.rb
+   ```
 
 ## Security & privacy
 
