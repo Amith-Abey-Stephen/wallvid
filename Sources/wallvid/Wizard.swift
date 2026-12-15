@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
 func runHome() {
     TUI.begin()
     if !isRunning(fetchStatus()) && SavedConfig.load() == nil {
-        // First time: go straight to the guided setup.
-        guard runSetup(firstRun: true) == .openMenu else { return leave() }
+        // First time: straight into the guided setup, then back to the normal terminal.
+        return finishSetup(runSetup(firstRun: true))
     }
     homeLoop()
 }
@@ -19,8 +19,16 @@ func runHome() {
 /// `wallvid setup`
 func runSetupCommand() {
     TUI.begin()
-    guard runSetup(firstRun: false) == .openMenu else { return leave() }
-    homeLoop()
+    finishSetup(runSetup(firstRun: false))
+}
+
+/// Ends a stand-alone setup: leaves the full screen and prints the result where it stays visible.
+private func finishSetup(_ result: SetupResult) {
+    guard case .done(let summary) = result else { return leave() }
+    TUI.end()
+    printBanner()
+    for line in summary { print(line) }
+    print()
 }
 
 // MARK: - Home
@@ -58,7 +66,6 @@ private func homeLoop() {
             flash = action.run()
         } else {
             let saved = SavedConfig.load()
-            var quitRequested = false
             var actions: [Action] = []
             if let saved {
                 actions.append(Action("Start wallpaper", displayPath(saved.path)) {
@@ -66,14 +73,20 @@ private func homeLoop() {
                 })
             }
             actions.append(Action(saved == nil ? "Set up wallpaper" : "Set up something new") {
-                quitRequested = runSetup(firstRun: false) == .quit
+                if case .done(let summary) = runSetup(firstRun: false) {
+                    TUI.clear()
+                    printBanner()
+                    for line in summary { print(line) }
+                    print()
+                    print(Style.dim("    Press any key to go back to the menu"), terminator: "")
+                    _ = readKey()
+                }
                 return nil
             })
             actions.append(Action("Help", "all commands") { showHelp(); return nil })
 
             guard let action = chooseAction(actions, zero: MenuItem(key: "0", label: "Quit")) else { return leave() }
             flash = action.run()
-            if quitRequested { return leave() }
         }
     }
 }
@@ -118,26 +131,16 @@ private func showHelp() {
 
 // MARK: - Setup
 
-private enum SetupResult { case openMenu, quit, cancelled }
+private enum SetupResult { case done([String]), cancelled }
 
 private func runSetup(firstRun: Bool) -> SetupResult {
     let previous = currentOptions()
     var step = 0
     func title(_ text: String) -> String { step += 1; return "Setup · Step \(step): \(text)" }
 
-    if firstRun {
-        TUI.clear()
-        printBanner()
-        print("  " + Style.bold("Welcome!") + " Let's turn your videos into your desktop wallpaper.")
-        print("  It takes about 30 seconds.")
-        print()
-        print(Style.dim("    Press Enter to start, or 0 to quit"), terminator: "")
-        // No Escape here: stray escape codes (e.g. from a paste) must not quit before setup starts.
-        guard waitForKey(["0", "q"], enterKey: "\n") == "\n" else { return .quit }
-    }
-
-    // Folder
-    guard let path = pickFolder(title: title("your videos"), current: previous?.path) else { return .cancelled }
+    // Folder (the first screen also says hello)
+    guard let path = pickFolder(title: title("your videos"), current: previous?.path,
+                                welcome: firstRun, backLabel: firstRun ? "Quit" : "Cancel setup") else { return .cancelled }
     var options = PlayOptions(path: path, interval: previous?.interval ?? 0,
                               allowLowPower: previous?.allowLowPower ?? false)
     let available = loadVideos(from: path, includeDuplicates: false)
@@ -205,29 +208,42 @@ private func runSetup(firstRun: Bool) -> SetupResult {
         return .cancelled
     }
 
-    TUI.clear()
-    printBanner()
-    print("  " + Style.green("✓") + " " + Style.bold("All set! Your wallpaper is playing."))
-    print()
     let name = status?.current.map(displayName) ?? "your video"
     let count = status?.count ?? chosenCount
-    print("    " + Style.green("▶") + "  \(name)" + Style.dim(count > 1 ? "  ·  \(count) videos, \(switchingText(options.interval))" : ""))
-    print("    " + Style.cyan("⌂") + "  from \(displayPath(path))")
-    if loginKey == "1" { print("    " + Style.cyan("↻") + "  starts automatically when you log in") }
-    if options.allowLowPower { print("    " + Style.cyan("⚡") + "  keeps playing in Low Power Mode") }
-    print()
-    print("  Type " + Style.bold("wallvid") + " anytime to pause, skip or change it.")
-    print("  You can close this window; the wallpaper keeps playing.")
-    print()
-    print(Style.dim("    Press Enter for the menu, or 0 to quit"), terminator: "")
-    return waitForKey(["0", "q"], enterKey: "\n") == "\n" ? .openMenu : .quit
+    var summary = [
+        "  " + Style.green("✓") + " " + Style.bold("All set! Your wallpaper is playing."),
+        "",
+        "    " + Style.green("▶") + "  \(name)" + Style.dim(count > 1 ? "  ·  \(count) videos, \(switchingText(options.interval))" : ""),
+        "    " + Style.cyan("⌂") + "  from \(displayPath(path))",
+    ]
+    if loginKey == "1" { summary.append("    " + Style.cyan("↻") + "  starts automatically when you log in") }
+    if options.allowLowPower { summary.append("    " + Style.cyan("⚡") + "  keeps playing in Low Power Mode") }
+    summary += [
+        "",
+        "  " + Style.dim(String(repeating: "─", count: min(60, terminalWidth() - 4))),
+        "  You can close this window; the wallpaper keeps playing.",
+        "  Type " + Style.bold(Style.cyan("wallvid")) + " anytime to pause, skip or change it.",
+    ]
+    return .done(summary)
 }
 
+/// A boxed title bar:  ╭───╮ │ wallvid › Title │ ╰───╯
 private func header(_ title: String) {
+    let inner = max(20, min(62, terminalWidth() - 6))
+    let plain = "  wallvid  ›  " + title
+    let gap = String(repeating: " ", count: max(1, inner - plain.count))
     print()
-    print("  " + Style.bold(Style.cyan("wallvid")) + Style.dim("  ›  ") + Style.bold(title))
-    print("  " + Style.dim(String(repeating: "─", count: min(60, terminalWidth() - 4))))
+    print("  " + Style.dim("╭" + String(repeating: "─", count: inner) + "╮"))
+    print("  " + Style.dim("│") + "  " + Style.bold(Style.cyan("wallvid")) + Style.dim("  ›  ") + Style.bold(title) + gap + Style.dim("│"))
+    print("  " + Style.dim("╰" + String(repeating: "─", count: inner) + "╯"))
     print()
+}
+
+/// A dim divider line, optionally with a label:  ── Tip ──────
+private func divider(_ label: String? = nil) {
+    let width = max(20, min(64, terminalWidth() - 4))
+    guard let label else { print("  " + Style.dim(String(repeating: "─", count: width))); return }
+    print("  " + Style.dim("── ") + Style.bold(label) + Style.dim(" " + String(repeating: "─", count: max(2, width - label.count - 4))))
 }
 
 // MARK: - Menu actions (wallpaper running)
@@ -324,31 +340,36 @@ private func currentOptions() -> PlayOptions? {
 
 // MARK: - Folder picker
 
-private func pickFolder(title: String, current: String?) -> String? {
+private func pickFolder(title: String, current: String?, welcome: Bool = false, backLabel: String = "Back") -> String? {
     var message: String?
     while true {
         TUI.clear()
+        if welcome {
+            printBanner(compact: terminalHeight() < 36)
+            print("  " + Style.bold("Welcome!") + " Let's turn your videos into your desktop wallpaper.")
+            print("  " + Style.dim("Three quick questions, about 30 seconds."))
+        }
         header(title)
-        print("  Where are your videos?")
+        print("  " + Style.bold("Which folder has your videos?"))
+        print("  " + Style.dim("wallvid plays the .mp4, .mov and .m4v videos inside it."))
         print()
 
-        var items = [MenuItem(key: "1", label: "Browse in Finder…", detail: "opens a window to pick a folder")]
+        var items = [MenuItem(key: "1", label: "Choose a folder…", detail: "opens a Finder window")]
         var shortcuts: [Character: String] = [:]
         for (name, path) in folderSuggestions(current: current) {
             let count = loadVideos(from: path, includeDuplicates: false).count
             guard count > 0, items.count < 8 else { continue }
             let key = Character(String(items.count + 1))
             shortcuts[key] = path
-            items.append(MenuItem(key: key, label: name, detail: "\(displayPath(path))  ·  \(count) video\(count == 1 ? "" : "s")"))
+            items.append(MenuItem(key: key, label: name == "Current folder" ? "Keep current folder" : "Use \(name)", detail: "\(count) video\(count == 1 ? "" : "s") in \(displayPath(path))"))
         }
         let typeKey = Character(String(items.count + 1))
-        items.append(MenuItem(key: typeKey, label: "Type or paste a path"))
-        items.append(MenuItem(key: "0", label: "Back"))
+        items.append(MenuItem(key: typeKey, label: "Paste a folder path"))
+        items.append(MenuItem(key: "0", label: backLabel))
         printMenu(items)
         print()
-        print(Style.dim("  Tip: you can also drag a folder from Finder into this window."))
-        print(Style.dim("  To copy a folder's path: right-click it in Finder, hold the Option (⌥) key,"))
-        print(Style.dim("  and choose “Copy … as Pathname”. Then press \(typeKey) and paste it."))
+        divider("Tip")
+        print("  Drag a folder from Finder into this window to use it.")
         if let message {
             print()
             print("  " + message)
@@ -366,12 +387,15 @@ private func pickFolder(title: String, current: String?) -> String? {
             let key = Character(c.lowercased())
             if key == "0" { return nil }
             if key == "1" {
-                print("\n\n  Opening a Finder window…")
+                print("\n\n  Opening a Finder window… pick your folder there.")
                 raw = browseInFinder(startAt: current)
-                if raw == nil { message = Style.dim("No folder picked."); continue }
+                if raw == nil { message = Style.yellow("No folder chosen.") + " Pick an option below, or try again."; continue }
             } else if key == typeKey {
                 print("\n")
-                raw = readText("  Path (Esc to go back): ")
+                print(Style.dim("  Paste the path and press Enter (Esc to go back)."))
+                print(Style.dim("  To copy one: right-click a folder in Finder, hold ⌥ Option, choose “Copy … as Pathname”."))
+                print()
+                raw = readText("  Folder: ")
             } else if let path = shortcuts[key] {
                 raw = path
             }
@@ -425,8 +449,19 @@ private func browseInFinder(startAt: String?) -> String? {
     }
     app.activate(ignoringOtherApps: true)
     let response = panel.runModal()
-    terminalApp?.activate()
-    return response == .OK ? panel.url?.path : nil
+    let picked = response == .OK ? panel.url?.path : nil
+    panel.orderOut(nil)
+
+    // Hand the keyboard back to the terminal. Without this wallvid stays the active app while it
+    // waits for keys: the cursor spins and key presses never reach the terminal.
+    app.setActivationPolicy(.prohibited)
+    if let terminalApp {
+        app.yieldActivation(to: terminalApp)
+        terminalApp.activate()
+    }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.25)) // let the switch happen
+    tcflush(STDIN_FILENO, TCIFLUSH) // drop anything typed while the window was open
+    return picked
 }
 
 /// A path typed or dragged in from Finder: strips quotes and backslash escapes.
@@ -456,6 +491,7 @@ private func pickVideos(title: String, path: String, current: [String]?) -> Vide
     if on.isEmpty { on = Set(names) }
     let typed = names.count > 9 // more than 9: type numbers instead of single keys
     var message: String?
+    var cursor = 0
 
     func toggle(_ name: String) {
         if on.contains(name) { on.remove(name) } else { on.insert(name) }
@@ -464,26 +500,32 @@ private func pickVideos(title: String, path: String, current: [String]?) -> Vide
     while true {
         TUI.clear()
         header(title)
-        print("  Choose which videos play. " + Style.dim("(\(on.count) of \(names.count) on)"))
+        print("  " + Style.bold("Which videos should play?") + Style.dim("   \(on.count) of \(names.count) on"))
         print()
         for (i, name) in names.enumerated() {
+            let selected = i == cursor
             let box = on.contains(name) ? Style.green("[✓]") : Style.dim("[ ]")
             let number = pad("\(i + 1)", String(names.count).count)
-            print("    \(box)  \(Style.bold(number))  \(displayName(name))")
+            let label = selected ? Style.bold(Style.cyan(displayName(name))) : displayName(name)
+            let pointer = selected ? Style.cyan("›") : " "
+            print("  \(pointer) \(box)  \(Style.dim(number))  \(label)")
         }
         print()
+        divider("Keys")
+        print("  " + pad("↑ ↓", 8) + "move up and down")
+        print("  " + pad("Space", 8) + "tick or untick the highlighted video")
         if typed {
-            print(Style.dim("    t  type numbers to turn videos on/off (e.g. 2 5 7)"))
+            print("  " + pad("t", 8) + "type numbers to tick or untick " + Style.dim("(e.g. 2 5 7)"))
         } else {
-            print(Style.dim("    1–\(names.count)  turn a video on/off"))
+            print("  " + pad("1–\(names.count)", 8) + "tick or untick a video by its number")
         }
-        print(Style.dim("    a  all on     Enter  done     Esc  back"))
+        print("  " + pad("a", 8) + "tick all")
+        print("  " + pad("Enter", 8) + Style.bold("continue") + Style.dim("      Esc  go back"))
         if let message {
             print()
             print("  " + message)
         }
         print()
-        print(Style.dim("    Press a key"), terminator: "")
         message = nil
 
         switch readKey() {
@@ -495,11 +537,18 @@ private func pickVideos(title: String, path: String, current: [String]?) -> Vide
             return .cancelled
         case .eof:
             exit(0)
+        case .up:
+            cursor = (cursor - 1 + names.count) % names.count
+        case .down:
+            cursor = (cursor + 1) % names.count
         case .char(let c):
-            if c == "a" || c == "A" {
+            if c == " " {
+                toggle(names[cursor])
+            } else if c == "a" || c == "A" {
                 on = Set(names)
             } else if !typed, let n = Int(String(c)), (1...names.count).contains(n) {
                 toggle(names[n - 1])
+                cursor = n - 1
             } else if typed, c == "t" || c == "T" {
                 print("\n")
                 for part in (readText("  Numbers: ") ?? "").split(whereSeparator: { $0 == " " || $0 == "," }) {

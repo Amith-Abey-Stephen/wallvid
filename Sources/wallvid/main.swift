@@ -1,6 +1,6 @@
 import AppKit
 
-let version = "0.1.2"
+let version = "0.1.3"
 
 let usage = """
 wallvid \(version) — play a folder of videos as your desktop wallpaper

@@ -24,6 +24,12 @@ enum Style {
     static func key(_ k: String) -> String { enabled ? wrap(" \(k) ", "1;7") : "[\(k)]" }
 }
 
+func terminalHeight() -> Int {
+    var size = winsize()
+    if ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0, size.ws_row > 0 { return Int(size.ws_row) }
+    return 24
+}
+
 func terminalWidth() -> Int {
     var size = winsize()
     if ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0, size.ws_col > 0 { return Int(size.ws_col) }
@@ -47,10 +53,10 @@ private let bannerGlyphs: [[String]] = [
     ["██████╗ ", "██╔══██╗", "██║  ██║", "██║  ██║", "██████╔╝", "╚═════╝ "],             // D
 ]
 
-func printBanner() {
+func printBanner(compact: Bool = false) {
     print()
     let rows = (0..<6).map { row in bannerGlyphs.map { $0[row] }.joined(separator: " ") }
-    if terminalWidth() >= rows[0].count + 4 {
+    if !compact && terminalWidth() >= rows[0].count + 4 {
         for row in rows { print("  " + Style.cyan(row)) }
     } else {
         print("  " + Style.bold(Style.cyan("wallvid")))
@@ -109,7 +115,7 @@ enum TUI {
 
 enum Key: Equatable {
     case char(Character)
-    case enter, escape, backspace, eof, ignored
+    case enter, escape, backspace, eof, up, down, ignored
 }
 
 private func readByte() -> UInt8? {
@@ -137,9 +143,14 @@ func readKey() -> Key {
     case 0x04: return .eof
     case 0x7F, 0x08: return .backspace
     case 0x1B:
-        // A lone Escape, or the start of an arrow/function key sequence (ignored).
-        guard pendingByte(ms: 30) != nil else { return .escape }
-        while pendingByte(ms: 5) != nil {}
+        // A lone Escape, an arrow key (ESC [ A / ESC O A), or another key sequence (ignored).
+        guard let next = pendingByte(ms: 30) else { return .escape }
+        var sequence = [next]
+        while let more = pendingByte(ms: 5) { sequence.append(more) }
+        if sequence.count == 2, next == 0x5B || next == 0x4F {
+            if sequence[1] == 0x41 { return .up }
+            if sequence[1] == 0x42 { return .down }
+        }
         return .ignored
     case 0x20...0x7E:
         return .char(Character(UnicodeScalar(b)))
@@ -198,7 +209,7 @@ func readText(_ prompt: String, initial: String = "") -> String? {
             return nil
         case .eof:
             exit(0)
-        case .ignored:
+        case .up, .down, .ignored:
             break
         }
     }
