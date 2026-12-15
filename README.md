@@ -60,11 +60,20 @@ wallvid next
 wallvid stop       # quits the agent and removes the wallpaper
 ```
 
-`wallvid set` starts the agent in the background if it isn't running, or switches the running one to the new folder. The agent keeps running after you close the terminal. Logs go to `~/Library/Logs/wallvid.log`.
+`wallvid set` starts the agent in the background if it isn't running, or switches the running one to the new folder. The agent keeps running after you close the terminal; `wallvid stop` ends it completely. Logs go to `~/Library/Logs/wallvid.log` (capped at ~2 MB, with one `.1` backup).
+
+Run `wallvid help` for every command and option, or `wallvid <command> --help` for one command.
 
 To debug, run the agent in the foreground with logs on stdout (stop with `Ctrl+C`):
 ```bash
 wallvid agent ~/Movies/Wallpapers --interval 20
+```
+
+### Uninstall
+```bash
+wallvid stop
+rm "$(command -v wallvid)"
+rm -rf ~/Library/Application\ Support/wallvid ~/Library/Logs/wallvid.log*
 ```
 
 ### Quick checks

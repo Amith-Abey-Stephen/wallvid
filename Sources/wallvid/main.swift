@@ -3,24 +3,106 @@ import AppKit
 let version = "0.1.0"
 
 let usage = """
+wallvid \(version) — play a folder of videos as your desktop wallpaper
+
 usage: wallvid <command> [options]
 
 commands:
-  set <file-or-folder> [options]   start the wallpaper (or switch to a new folder)
-  pause                            pause playback until `resume`
+  set <file-or-folder> [options]   start the wallpaper, or switch to a new folder
+  pause                            pause playback (stays paused until `resume`)
   resume                           resume playback
   next                             skip to the next video
-  status                           show what is playing
-  stop                             stop the agent and remove the wallpaper
-  agent [<file-or-folder> options] run the agent in the foreground, logging to stdout
+  status                           show what is playing, and why it's paused
+  stop                             quit the agent and remove the wallpaper
+  agent [<file-or-folder>] [options]
+                                   run the agent in this terminal, logging here (for debugging)
+  help [<command>]                 show this help, or help for one command
+  version                          print the version
 
-options:
-  --interval <seconds>   switch videos on a timer (default: play each video to its end)
+options (set, agent):
+  --interval <seconds>   switch videos every <seconds> (default: play each video to its end)
   --all                  also play originals that have a *_optimized copy
-  --allow-low-power      keep playing while Low Power Mode is on (default: pause)
+  --allow-low-power      keep playing in Low Power Mode (default: pause to save battery)
 
-The agent logs to ~/Library/Logs/wallvid.log.
+examples:
+  wallvid set ~/Movies/Wallpapers
+  wallvid set ~/Movies/Wallpapers --interval 300
+  wallvid set ~/Movies/clip.mp4 --allow-low-power
+  wallvid status
+
+playback pauses by itself when the desktop is covered, the screen is locked or
+asleep, you switch user, or Low Power Mode is on.
+
+files:
+  ~/Library/Logs/wallvid.log                  agent log (capped at ~2 MB, one backup .1)
+  ~/Library/Application Support/wallvid/      control socket and lock file
+
+uninstall:
+  wallvid stop
+  rm "$(command -v wallvid)"
+  rm -rf ~/Library/Application\\ Support/wallvid ~/Library/Logs/wallvid.log*
+
+`wallvid <command> --help` shows help for one command.
 """
+
+let commandHelp: [String: String] = [
+    "set": """
+    usage: wallvid set <file-or-folder> [--interval <seconds>] [--all] [--allow-low-power]
+
+    Plays the .mp4/.mov/.m4v videos in a folder (sorted by name), or a single video,
+    as the desktop wallpaper. Starts the agent in the background if it isn't running;
+    otherwise switches the running agent to the new folder and options.
+
+      --interval <seconds>   switch videos every <seconds> (default: play each to its end)
+      --all                  also play name.mp4 when name_optimized.mp4 exists
+      --allow-low-power      keep playing in Low Power Mode (default: pause)
+
+    examples:
+      wallvid set ~/Movies/Wallpapers
+      wallvid set ~/Movies/Wallpapers --interval 300 --all
+    """,
+    "pause": """
+    usage: wallvid pause
+
+    Pauses playback. It stays paused (even after unlock or wake) until `wallvid resume`.
+    """,
+    "resume": """
+    usage: wallvid resume
+
+    Undoes `wallvid pause`. If something else still blocks playback (desktop covered,
+    Low Power Mode...), it says so and plays as soon as that clears.
+    """,
+    "next": """
+    usage: wallvid next
+
+    Skips to the next video. With --interval, the timer restarts for the new video.
+    """,
+    "status": """
+    usage: wallvid status
+
+    Shows whether the agent is running, the current video, and why it's paused.
+    Exits 0 when running, 3 when not running.
+    """,
+    "stop": """
+    usage: wallvid stop
+
+    Quits the agent and removes the wallpaper. Nothing keeps running afterwards.
+    """,
+    "agent": """
+    usage: wallvid agent [<file-or-folder>] [--interval <seconds>] [--all] [--allow-low-power]
+
+    Runs the agent in this terminal with logs printed here, for debugging.
+    Stop it with Ctrl+C. `wallvid set` starts the same agent in the background.
+    """,
+    "help": "usage: wallvid help [<command>]",
+    "version": "usage: wallvid version",
+]
+
+func printHelp(_ command: String?) {
+    guard let command else { print(usage); return }
+    guard let text = commandHelp[command] else { fail("no help for unknown command: \(command)", code: 64) }
+    print(text)
+}
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
     fputs("wallvid: \(message)\n", stderr)
@@ -74,20 +156,12 @@ func request(_ req: Request) -> Response {
 
 /// Launches `wallvid agent` detached from this terminal and waits until it answers.
 func spawnAgent() {
-    try? Paths.ensureSupportDir()
-    let logDir = (Paths.log as NSString).deletingLastPathComponent
-    try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
-
     let process = Process()
     process.executableURL = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
-    process.arguments = ["agent"]
+    process.arguments = ["agent", "--background"]
     process.standardInput = FileHandle.nullDevice
-    let logFD = open(Paths.log, O_WRONLY | O_CREAT | O_APPEND, 0o644)
-    if logFD >= 0 {
-        let handle = FileHandle(fileDescriptor: logFD, closeOnDealloc: true)
-        process.standardOutput = handle
-        process.standardError = handle
-    }
+    process.standardOutput = FileHandle.nullDevice // the agent opens its own log file
+    process.standardError = FileHandle.nullDevice
     do {
         try process.run()
     } catch {
@@ -155,8 +229,9 @@ func cmdStatus() {
 
 private var signalSources: [DispatchSourceSignal] = []
 
-func runAgent(_ args: [String]) -> Never {
+func runAgent(_ args: [String], background: Bool) -> Never {
     let initial = args.isEmpty ? nil : parsePlayOptions(args)
+    if background { LogFile.redirectOutput() }
 
     do {
         try Paths.ensureSupportDir()
@@ -169,7 +244,7 @@ func runAgent(_ args: [String]) -> Never {
     _ = lockFD // held open for the life of the process
 
     // When launched by `wallvid set`, detach from the terminal so closing it doesn't kill us.
-    if isatty(STDIN_FILENO) == 0 {
+    if background {
         setsid()
         signal(SIGHUP, SIG_IGN)
     }
@@ -198,6 +273,11 @@ guard let command = arguments.first else {
 }
 arguments.removeFirst()
 
+if arguments.contains("--help") || arguments.contains("-h"), commandHelp[command] != nil {
+    printHelp(command)
+    exit(0)
+}
+
 switch command {
 case "set":
     cmdSet(arguments)
@@ -207,9 +287,10 @@ case "pause", "resume", "next", "stop":
 case "status":
     cmdStatus()
 case "agent":
-    runAgent(arguments)
+    let background = arguments.contains("--background") // internal: used by `wallvid set`
+    runAgent(arguments.filter { $0 != "--background" }, background: background)
 case "help", "-h", "--help":
-    print(usage)
+    printHelp(arguments.first)
 case "version", "-v", "--version":
     print(version)
 default:

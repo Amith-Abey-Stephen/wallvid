@@ -3,9 +3,53 @@ import AVFoundation
 
 private let logFormatter = ISO8601DateFormatter()
 
+/// The background agent's log: stdout/stderr point at ~/Library/Logs/wallvid.log,
+/// which is rotated to wallvid.log.1 once it passes `maxBytes` (so at most ~2x on disk).
+enum LogFile {
+    static let maxBytes: UInt64 = 2 * 1024 * 1024
+    private(set) static var active = false
+    private static var bytes: UInt64 = 0
+
+    static func redirectOutput() {
+        let dir = (Paths.log as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        if size() >= maxBytes { rotate() } else { reopen() }
+        active = true
+    }
+
+    static func didWrite(_ count: Int) {
+        guard active else { return }
+        bytes += UInt64(count)
+        if bytes >= maxBytes { rotate() }
+    }
+
+    private static func size() -> UInt64 {
+        ((try? FileManager.default.attributesOfItem(atPath: Paths.log))?[.size] as? UInt64) ?? 0
+    }
+
+    private static func rotate() {
+        let backup = Paths.log + ".1"
+        unlink(backup)
+        rename(Paths.log, backup)
+        reopen()
+    }
+
+    private static func reopen() {
+        fflush(stdout)
+        let fd = open(Paths.log, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+        guard fd >= 0 else { return }
+        dup2(fd, STDOUT_FILENO)
+        dup2(fd, STDERR_FILENO)
+        close(fd)
+        bytes = size()
+    }
+}
+
 func log(_ msg: String) {
-    print("[\(logFormatter.string(from: Date()))] \(msg)")
+    let line = "[\(logFormatter.string(from: Date()))] \(msg)"
+    print(line)
     fflush(stdout)
+    LogFile.didWrite(line.utf8.count + 1)
 }
 
 /// The long-running agent: owns the desktop-level window and the player,
