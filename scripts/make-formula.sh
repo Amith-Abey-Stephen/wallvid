@@ -55,15 +55,22 @@ ${bottle}
 
   def caveats
     <<~EOS
-      ✓ wallvid is ready!
 
-        Next step, type:   wallvid
+      ██╗    ██╗  █████╗  ██╗      ██╗      ██╗   ██╗ ██╗ ██████╗
+      ██║    ██║ ██╔══██╗ ██║      ██║      ██║   ██║ ██║ ██╔══██╗
+      ██║ █╗ ██║ ███████║ ██║      ██║      ██║   ██║ ██║ ██║  ██║
+      ██║███╗██║ ██╔══██║ ██║      ██║      ╚██╗ ██╔╝ ██║ ██║  ██║
+      ╚███╔███╔╝ ██║  ██║ ███████╗ ███████╗  ╚████╔╝  ██║ ██████╔╝
+       ╚══╝╚══╝  ╚═╝  ╚═╝ ╚══════╝ ╚══════╝   ╚═══╝   ╚═╝ ╚═════╝
+      video wallpaper for your Mac · v#{version}
 
-        It walks you through choosing your videos (about 30 seconds),
-        then your wallpaper starts playing.
+      ✓ Installed! To set up your wallpaper, type:
 
-        Help:        wallvid help
-        Uninstall:   wallvid login off && wallvid stop && brew uninstall wallvid
+          wallvid
+
+      ──────────────────────────────────────────────────────────────
+      Help       wallvid help
+      Uninstall  wallvid login off && wallvid stop && brew uninstall wallvid
     EOS
   end
 
