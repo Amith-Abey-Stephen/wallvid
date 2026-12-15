@@ -20,15 +20,19 @@ The spike (`spike.swift`) validates the core approach:
 - Desktop-level borderless window (behind desktop icons/widgets)
 - `AVQueuePlayer` + `AVPlayerLayer` playback
 - `preventsDisplaySleepDuringVideoPlayback = false` (does not block display sleep)
-- Pause/resume on occlusion, screen lock/unlock, sleep/wake, fast user switching
+- Single playback gate: occlusion, lock, sleep, session state, and Low Power Mode must ALL allow playback
+- Occlusion changes are debounced to avoid flicker during transitions
+- Interval switching does not unpause a paused wallpaper
+- Pause/resume on occlusion, screen lock/unlock, sleep/wake, fast user switching, Low Power Mode
 - Folder playlist support (`.mp4`, `.mov`, `.m4v`) with optional interval switching
+- Duplicate filtering: if `name_optimized.mp4` exists, `name.mp4` is skipped by default (`--all` includes both)
 - Basic screen-change handling
 
 ### Known limitations (spike)
 
 - Desktop only (no lock screen wallpaper)
 - Single-display/main-screen handling is basic
-- Picks all matching videos in the folder (no filtering/dedupe/config yet)
+- Filtering is simple: only `*_optimized` dedupe is handled (no full config yet)
 - No config file, CLI daemon, menu bar, launch-at-login, or wallpaper restore
 - Not packaged/signed/notarized yet
 
@@ -49,6 +53,16 @@ swiftc -O spike.swift -o spike
 Use a folder (switch every 20 seconds):
 ```bash
 ./spike "/path/to/videos" 20
+```
+
+Include original files even when optimized copies exist:
+```bash
+./spike "/path/to/videos" 20 --all
+```
+
+Allow playback while macOS Low Power Mode is active (safe default is to pause):
+```bash
+./spike "/path/to/videos" 20 --allow-low-power
 ```
 
 Use a single video:
