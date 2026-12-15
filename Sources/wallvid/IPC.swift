@@ -24,6 +24,7 @@ struct Request: Codable {
     var interval: Double? = nil
     var includeDuplicates: Bool? = nil
     var allowLowPower: Bool? = nil
+    var files: [String]? = nil
 }
 
 struct AgentStatus: Codable {
@@ -38,6 +39,7 @@ struct AgentStatus: Codable {
     var includeDuplicates: Bool
     var allowLowPower: Bool
     var displays: Int? = nil
+    var nextSwitchIn: Double? = nil // seconds until the timer changes video
 }
 
 struct Response: Codable {

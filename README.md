@@ -39,75 +39,79 @@ In Terminal, type:
 wallvid
 ```
 
-wallvid asks a few simple questions. Press **Enter** to keep the suggested answer shown in `[brackets]`:
+You'll see the wallvid logo and a short guided setup. Each step is a single key press:
+
+1. **Choose your videos folder.** Press `f` to pick it in a Finder window, press a number for a common folder (like Movies or Downloads), or drag a folder from Finder into the Terminal window.
+2. **Choose which videos play.** All of them are on to start; press a number to turn one off, then Enter.
+3. **Choose how often the video changes:** when each video ends, every 5 minutes, every hour, every day, or your own time.
+4. **Start with your Mac?** Press `y` to have it start every time you log in.
 
 ```
-1. Video folder or file (you can drag it in from Finder)
-   [/Users/you/Movies]: ~/Movies/Wallpapers
-   found 3 video(s)
+  wallvid  ›  Setup · Step 1: your videos
+  ────────────────────────────────────────────
 
-2. When should it switch to the next video?
-  1) when each video ends  (default)
-  2) on a timer
-choose 1-2 [1]: 2
-   switch every (e.g. 30s, 5m, 1h) [300s]: 5m
+  Where are your videos?
 
-3. Pause while Low Power Mode is on, to save battery? [Y/n]
-4. Start the wallpaper automatically when you log in? [y/N] y
-
-Start now? [Y/n]
+     f   Browse in Finder…      opens a window to pick a folder
+     1   Movies                 ~/Movies  ·  3 videos
+     t   Type or paste a path
+     b   Back
 ```
 
-**Tip:** when it asks for the folder, you can drag the folder from Finder straight into the Terminal window.
+When it's done you'll see **✓ All set! Your wallpaper is playing.** You can close Terminal; the wallpaper keeps playing.
 
-That's it. Your wallpaper is playing, and you can close Terminal.
+### Where's my folder?
+
+- **Easiest:** press `f` and pick the folder in the window that opens.
+- **Drag and drop:** drag the folder from Finder into the Terminal window.
+- **Copy its path:** in Finder, right-click the folder, hold the **Option (⌥)** key, and choose **Copy "…" as Pathname**. Then press `t` in wallvid and paste.
 
 ## Everyday use
 
-Type `wallvid` any time to get a menu:
+Type `wallvid` any time. It shows what's playing and a menu that stays open until you press `q`:
 
 ```
-wallvid is running — [2/3] beach.mp4
-playing
+  ▶ Playing beach
+    video 1 of 3  ·  changes every hour (next in 42 minutes)
+    from ~/Movies/Wallpapers  ·  starts at login
 
-What would you like to do?
-  1) pause
-  2) next video
-  3) change folder or options (setup)
-  4) start at login
-  5) stop the wallpaper
-  6) quit this menu
+     p   Pause
+     n   Next video
+     v   Choose videos    pick which ones play
+     f   Change folder
+     o   Options          timing, Low Power Mode, start at login
+     s   Stop wallpaper
+     q   Quit             the wallpaper keeps playing
 ```
 
-Or use these shortcuts:
+Prefer typing commands? These work too:
 
 | Type this | What it does |
 |---|---|
-| `wallvid` | open the menu (or the setup questions if it isn't running) |
-| `wallvid pause` | pause the video (it stays paused until you resume) |
-| `wallvid resume` | play again |
-| `wallvid next` | skip to the next video |
+| `wallvid` | open wallvid (setup the first time, then the menu) |
 | `wallvid status` | see what's playing, or why it's paused |
-| `wallvid setup` | change the folder or options |
+| `wallvid pause` / `wallvid resume` | pause, or play again |
+| `wallvid next` | skip to the next video |
 | `wallvid stop` | turn the video wallpaper off |
+| `wallvid setup` | run the guided setup again |
 | `wallvid help` | list every command and option |
 
 ## Good to know
 
-- **It pauses itself to save power** when the desktop is covered by windows, the screen is locked or asleep, or your Mac is in Low Power Mode. `wallvid status` tells you why it's paused. To keep playing in Low Power Mode, answer **n** to that question in `wallvid setup`.
+- **It pauses itself to save power** when the desktop is covered by windows, the screen is locked or asleep, or your Mac is in Low Power Mode. `wallvid status` tells you why it's paused. To keep playing in Low Power Mode, open `wallvid` and go to **Options**.
 - **No sound.** Videos always play muted.
 - **Your screen can still go to sleep** as normal. wallvid never keeps it awake.
-- **Start at login:** turn it on or off in `wallvid setup`, or with `wallvid login on` / `wallvid login off`. The first time, macOS may show a "Background Items Added" notice; that's wallvid. You'll find it under **System Settings › General › Login Items & Extensions**.
-- **Duplicate files:** if a folder has both `beach.mp4` and `beach_optimized.mp4`, wallvid plays only the optimized one (setup asks if you want both).
+- **Start at login:** turn it on or off in `wallvid` › **Options**, or with `wallvid login on` / `wallvid login off`. The first time, macOS may show a "Background Items Added" notice; that's wallvid. You'll find it under **System Settings › General › Login Items & Extensions**.
+- **Duplicate files:** if a folder has both `beach.mp4` and `beach_optimized.mp4`, wallvid plays only the optimized one.
 - **Big videos use more battery.** For the lightest wallpaper, use 1080p or 4K H.264/HEVC files.
 
 ## Troubleshooting
 
-**The wallpaper isn't playing.** Run `wallvid status`. It shows the reason, for example:
-- `paused (desktop covered)`: windows are covering the whole desktop. It plays again when you can see the desktop.
-- `paused (low power mode)`: turn off Low Power Mode, or allow playback in `wallvid setup`.
-- `paused (paused by user)`: run `wallvid resume`.
-- `not running`: run `wallvid` to start it.
+**The wallpaper isn't playing.** Type `wallvid status`. It tells you why, for example:
+- `⏸ Paused: windows are covering the desktop`: it plays again when you can see the desktop.
+- `⏸ Paused: your Mac is in Low Power Mode`: turn off Low Power Mode, or in `wallvid` go to **Options › In Low Power Mode** and choose to keep playing.
+- `⏸ Paused: you paused it`: type `wallvid resume`.
+- `○ The wallpaper is off`: type `wallvid` and press `s` to start it.
 
 **It didn't start after I restarted my Mac.** Check that it's set to start at login with `wallvid login`, and that it's switched on under System Settings › General › Login Items & Extensions.
 
@@ -188,7 +192,8 @@ sudo cp .build/release/wallvid /usr/local/bin/
 | `Sources/wallvid/IPC.swift` | Unix socket protocol (client and server), single-instance lock |
 | `Sources/wallvid/Playlist.swift` | finding videos in a folder, duplicate filtering |
 | `Sources/wallvid/Login.swift` | saved settings and the launch-at-login LaunchAgent |
-| `Sources/wallvid/Wizard.swift` | interactive setup questions and control menu |
+| `Sources/wallvid/Wizard.swift` | guided setup, home menu, folder/video/timing pickers |
+| `Sources/wallvid/Terminal.swift` | banner, colours, single-key input, full-screen session |
 | `scripts/make-formula.sh` | generates the Homebrew formula for a release |
 
 ## Roadmap
@@ -197,7 +202,7 @@ Done:
 - ✅ Folder → desktop wallpaper, playlist controls, power-aware pausing
 - ✅ Launch at login
 - ✅ Multiple displays (one shared player)
-- ✅ Interactive setup and control menu
+- ✅ Guided setup and menu (single key presses, Finder folder picker, choose which videos play)
 - ✅ Homebrew install
 
 Next:

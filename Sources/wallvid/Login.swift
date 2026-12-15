@@ -7,16 +7,19 @@ struct SavedConfig: Codable {
     var interval: Double
     var includeDuplicates: Bool
     var allowLowPower: Bool
+    var files: [String]?
 
     init(_ o: PlayOptions) {
         path = o.path
         interval = o.interval
         includeDuplicates = o.includeDuplicates
         allowLowPower = o.allowLowPower
+        files = o.files
     }
 
     var options: PlayOptions {
-        PlayOptions(path: path, interval: interval, includeDuplicates: includeDuplicates, allowLowPower: allowLowPower)
+        PlayOptions(path: path, interval: interval, includeDuplicates: includeDuplicates,
+                    allowLowPower: allowLowPower, files: files)
     }
 
     static var url: URL { Paths.supportDir.appendingPathComponent("config.json") }

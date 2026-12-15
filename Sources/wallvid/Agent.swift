@@ -203,7 +203,8 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
                 path: path,
                 interval: request.interval ?? 0,
                 includeDuplicates: request.includeDuplicates ?? false,
-                allowLowPower: request.allowLowPower ?? false))
+                allowLowPower: request.allowLowPower ?? false,
+                files: request.files))
 
         case "pause":
             guard !urls.isEmpty else { return Response(ok: false, message: "no playlist set") }
@@ -239,22 +240,25 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
     }
 
     private func apply(_ options: PlayOptions) -> Response {
-        let found = loadVideos(from: options.path, includeDuplicates: options.includeDuplicates)
+        let found = loadVideos(from: options.path, includeDuplicates: options.includeDuplicates, only: options.files)
         guard !found.isEmpty else { return Response(ok: false, message: "no videos found at \(options.path)") }
 
+        let previous = urls.isEmpty ? nil : urls[currentIndex]
         urls = found
+        // Keep the current video when only settings changed (or it's still in the new list).
+        let keepCurrent = previous.flatMap { found.firstIndex(of: $0) }
+        currentIndex = keepCurrent ?? 0
         source = options.path
         intervalSeconds = options.interval
         includeDuplicates = options.includeDuplicates
         allowLowPower = options.allowLowPower
         userPaused = false
-        currentIndex = 0
 
         log("playlist: \(urls.count) video(s) from \(options.path)")
         for url in urls { log("  - \(url.lastPathComponent)") }
         if lowPower && allowLowPower { log("low power mode active; playback allowed by --allow-low-power") }
 
-        installCurrent()
+        if keepCurrent == nil { installCurrent() }
         restartSwitchTimer()
         // Don't read occlusion here: right after ordering front the window isn't reported
         // visible yet. The occlusion notification updates the gate a moment later.
@@ -279,7 +283,8 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
             interval: intervalSeconds,
             includeDuplicates: includeDuplicates,
             allowLowPower: allowLowPower,
-            displays: displays.count)
+            displays: displays.count,
+            nextSwitchIn: switchTimer.map { max(0, $0.fireDate.timeIntervalSinceNow) })
     }
 
     // MARK: - Playlist
