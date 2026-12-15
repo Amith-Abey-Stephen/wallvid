@@ -132,7 +132,8 @@ private func runSetup(firstRun: Bool) -> SetupResult {
         print("  It takes about 30 seconds.")
         print()
         print(Style.dim("    Press Enter to start, or 0 to quit"), terminator: "")
-        guard waitForKey(["0", "q"], escapeKey: "0", enterKey: "\n") == "\n" else { return .quit }
+        // No Escape here: stray escape codes (e.g. from a paste) must not quit before setup starts.
+        guard waitForKey(["0", "q"], enterKey: "\n") == "\n" else { return .quit }
     }
 
     // Folder
@@ -219,7 +220,7 @@ private func runSetup(firstRun: Bool) -> SetupResult {
     print("  You can close this window; the wallpaper keeps playing.")
     print()
     print(Style.dim("    Press Enter for the menu, or 0 to quit"), terminator: "")
-    return waitForKey(["0", "q"], escapeKey: "0", enterKey: "\n") == "\n" ? .openMenu : .quit
+    return waitForKey(["0", "q"], enterKey: "\n") == "\n" ? .openMenu : .quit
 }
 
 private func header(_ title: String) {

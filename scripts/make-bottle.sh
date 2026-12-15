@@ -20,6 +20,18 @@ bottle="wallvid-${version}.arm64_sonoma.bottle.tar.gz"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 
 [[ "$(uname -m)" == "arm64" ]] || { echo "Run this on an Apple Silicon Mac."; exit 1; }
+
+# The tagged code must report the version being released.
+tagged=$(git -C "$root" show "v${version}:Sources/wallvid/main.swift" 2>/dev/null | sed -n 's/^let version = "\(.*\)"/\1/p')
+if [[ -z "$tagged" ]]; then
+  echo "No tag v${version} found. Commit, then: git tag v${version} && git push origin v${version}"
+  exit 1
+fi
+if [[ "$tagged" != "$version" ]]; then
+  echo "Tag v${version} contains code that says version ${tagged}."
+  echo "Set 'let version = \"${version}\"' in Sources/wallvid/main.swift, commit, move the tag, and run this again."
+  exit 1
+fi
 if brew list --formula wallvid >/dev/null 2>&1; then
   echo "wallvid is installed through Homebrew. Run 'brew uninstall wallvid' first, then try again."
   exit 1
