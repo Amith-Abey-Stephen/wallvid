@@ -1,182 +1,251 @@
 # wallvid
 
-A tiny, open-source macOS tool that plays **videos from a folder** as a real desktop wallpaper (behind icons and widgets), with a focus on safety, simplicity, and low power use.
+**Turn your favourite videos into your Mac's desktop wallpaper.**
 
-> Status: **early prototype**. The CLI, background agent, launch at login and multi-display work; packaging is next.
+Pick a folder of videos and wallvid plays them behind your desktop icons and widgets, like a live wallpaper. It's free, open source, and built to be light on your battery.
 
-## Why
+- 🎬 **Any video you like:** `.mp4`, `.mov` or `.m4v` files from any folder
+- 🔋 **Battery-friendly:** pauses by itself when you can't see the desktop, when the screen is locked or asleep, and in Low Power Mode
+- 🖥️ **Every screen:** the same video plays on all your monitors
+- 🚀 **Starts with your Mac:** optional, if you want it there every time you log in
+- 🔒 **Private:** no internet access, no tracking, no special permissions
 
-macOS doesn’t support arbitrary video wallpapers natively. Existing options can be heavy, closed-source, permission-heavy, or brittle. `wallvid` aims to be:
+> wallvid is new (version 0.1). It works well on a single screen; multi-monitor support is newer and less tested. Feedback is welcome!
 
-- **Native & lightweight** — AVFoundation/VideoToolbox hardware decode, no Electron/webview
-- **Safe** — no network, no telemetry, no screen recording/accessibility permissions
-- **Power-aware** — pauses when the desktop isn’t visible (target ~0% CPU when paused)
-- **Simple** — point it at a folder of videos and run
+---
 
-## What it does
+## What you need
 
-- Desktop-level borderless window (behind desktop icons/widgets)
-- `AVQueuePlayer` + `AVPlayerLayer` playback; does not block display sleep
-- Single playback gate: you, occlusion, lock, sleep, session state and Low Power Mode must ALL allow playback
-- Occlusion changes are debounced to avoid flicker during transitions
-- Folder playlist (`.mp4`, `.mov`, `.m4v`), played to the end or switched on a timer
-- Duplicate filtering: if `name_optimized.mp4` exists, `name.mp4` is skipped (`--all` includes both)
-- Every connected display shows the same video from one shared player (decoded once); displays can be added/removed while it runs
-- A background agent controlled by the `wallvid` CLI over a Unix socket (owner-only, in `~/Library/Application Support/wallvid/`)
+- A Mac running **macOS 14 (Sonoma) or newer**
+- [**Homebrew**](https://brew.sh), a free, popular tool for installing apps from the Terminal. Don't have it? Open **Terminal** (press `⌘ Space`, type *Terminal*, press Enter), paste the install command from [brew.sh](https://brew.sh), and follow the steps.
 
-### Known limitations
-
-- Desktop only (no lock screen wallpaper)
-- Same video on every display (no per-display folders yet)
-- No menu bar or wallpaper restore yet
-- No prebuilt signed/notarized download yet (Homebrew builds from source)
+You do **not** need Xcode.
 
 ## Install
 
-### Homebrew
+Open **Terminal** and paste:
+
 ```bash
 brew install amith-abey-stephen/tap/wallvid
+```
+
+It takes about a minute or two, because Homebrew builds wallvid on your Mac.
+
+## Get started
+
+In Terminal, type:
+
+```bash
 wallvid
 ```
-Homebrew builds it from source on your Mac (about a minute), so nothing prebuilt is downloaded and Gatekeeper has nothing to block. Uninstall with `wallvid login off && wallvid stop && brew uninstall wallvid`.
 
-### From source
+wallvid asks a few simple questions. Press **Enter** to keep the suggested answer shown in `[brackets]`:
 
-#### Requirements
-- macOS 14+
-- Xcode Command Line Tools (Swift 5.9+)
+```
+1. Video folder or file (you can drag it in from Finder)
+   [/Users/you/Movies]: ~/Movies/Wallpapers
+   found 3 video(s)
 
-#### Build
-```bash
-git clone <your-repo-url>
-cd wallvid
-swift build -c release
-# optional: put it on your PATH
-cp .build/release/wallvid /usr/local/bin/
+2. When should it switch to the next video?
+  1) when each video ends  (default)
+  2) on a timer
+choose 1-2 [1]: 2
+   switch every (e.g. 30s, 5m, 1h) [300s]: 5m
+
+3. Pause while Low Power Mode is on, to save battery? [Y/n]
+4. Start the wallpaper automatically when you log in? [y/N] y
+
+Start now? [Y/n]
 ```
 
-### Use
-The easiest way: run `wallvid` with no arguments. It asks a few questions (folder, how to switch, Low Power Mode, launch at login), shows a summary and starts. You can drag a folder from Finder into the terminal. When it's already running, `wallvid` shows a menu instead: pause/resume, next, change setup, launch at login, stop. `wallvid setup` always opens the questions.
+**Tip:** when it asks for the folder, you can drag the folder from Finder straight into the Terminal window.
 
-Or use commands directly:
-```bash
-wallvid set ~/Movies/Wallpapers                  # play each video to its end, then the next
-wallvid set ~/Movies/Wallpapers --interval 300   # switch every 5 minutes
-wallvid set ~/Movies/Wallpapers --all            # include originals that have *_optimized copies
-wallvid set ~/Movies/Wallpapers --allow-low-power  # keep playing in Low Power Mode (default: pause)
-wallvid set ~/Movies/clip.mp4                    # a single video
+That's it. Your wallpaper is playing, and you can close Terminal.
 
-wallvid status
-wallvid pause      # stays paused until resume
-wallvid resume
-wallvid next
-wallvid stop       # quits the agent and removes the wallpaper
+## Everyday use
+
+Type `wallvid` any time to get a menu:
+
+```
+wallvid is running — [2/3] beach.mp4
+playing
+
+What would you like to do?
+  1) pause
+  2) next video
+  3) change folder or options (setup)
+  4) start at login
+  5) stop the wallpaper
+  6) quit this menu
 ```
 
-### Launch at login
+Or use these shortcuts:
+
+| Type this | What it does |
+|---|---|
+| `wallvid` | open the menu (or the setup questions if it isn't running) |
+| `wallvid pause` | pause the video (it stays paused until you resume) |
+| `wallvid resume` | play again |
+| `wallvid next` | skip to the next video |
+| `wallvid status` | see what's playing, or why it's paused |
+| `wallvid setup` | change the folder or options |
+| `wallvid stop` | turn the video wallpaper off |
+| `wallvid help` | list every command and option |
+
+## Good to know
+
+- **It pauses itself to save power** when the desktop is covered by windows, the screen is locked or asleep, or your Mac is in Low Power Mode. `wallvid status` tells you why it's paused. To keep playing in Low Power Mode, answer **n** to that question in `wallvid setup`.
+- **No sound.** Videos always play muted.
+- **Your screen can still go to sleep** as normal. wallvid never keeps it awake.
+- **Start at login:** turn it on or off in `wallvid setup`, or with `wallvid login on` / `wallvid login off`. The first time, macOS may show a "Background Items Added" notice; that's wallvid. You'll find it under **System Settings › General › Login Items & Extensions**.
+- **Duplicate files:** if a folder has both `beach.mp4` and `beach_optimized.mp4`, wallvid plays only the optimized one (setup asks if you want both).
+- **Big videos use more battery.** For the lightest wallpaper, use 1080p or 4K H.264/HEVC files.
+
+## Troubleshooting
+
+**The wallpaper isn't playing.** Run `wallvid status`. It shows the reason, for example:
+- `paused (desktop covered)`: windows are covering the whole desktop. It plays again when you can see the desktop.
+- `paused (low power mode)`: turn off Low Power Mode, or allow playback in `wallvid setup`.
+- `paused (paused by user)`: run `wallvid resume`.
+- `not running`: run `wallvid` to start it.
+
+**It didn't start after I restarted my Mac.** Check that it's set to start at login with `wallvid login`, and that it's switched on under System Settings › General › Login Items & Extensions.
+
+**Something else is wrong.** The log is at `~/Library/Logs/wallvid.log`. Please [open an issue](https://github.com/Amith-Abey-Stephen/wallvid/issues) and include what `wallvid status` says.
+
+## Uninstall
+
 ```bash
-wallvid login on    # start at login, playing the folder/options from your last `wallvid set`
-wallvid login       # show whether it's on
-wallvid login off
+wallvid login off && wallvid stop && brew uninstall wallvid
 ```
-This writes a per-user LaunchAgent (`~/Library/LaunchAgents/local.wallvid.agent.plist`); `SMAppService` needs an `.app` bundle, which a CLI doesn't have. launchd restarts the agent if it crashes, but not after `wallvid stop` (it comes back at the next login). Install `wallvid` somewhere permanent (e.g. `/usr/local/bin`) before `wallvid login on`, since the login item stores its path. macOS lists it under System Settings › General › Login Items & Extensions.
 
-`wallvid set` starts the agent in the background if it isn't running, or switches the running one to the new folder. The agent keeps running after you close the terminal; `wallvid stop` ends it completely. Logs go to `~/Library/Logs/wallvid.log` (capped at ~2 MB, with one `.1` backup).
+To also remove saved settings and logs:
 
-Run `wallvid help` for every command and option, or `wallvid <command> --help` for one command.
-
-To debug, run the agent in the foreground with logs on stdout (stop with `Ctrl+C`):
 ```bash
-wallvid agent ~/Movies/Wallpapers --interval 20
-```
-
-### Uninstall
-```bash
-wallvid login off
-wallvid stop
-rm "$(command -v wallvid)"
 rm -rf ~/Library/Application\ Support/wallvid ~/Library/Logs/wallvid.log*
 ```
 
-### Quick checks
+## Privacy
+
+wallvid never connects to the internet, collects no data, and only reads the videos you point it at. It doesn't need screen recording or accessibility permissions.
+
+---
+
+# For developers
+
+Everything below is about how wallvid works and how to build it yourself.
+
+## How it works
+
+- **A background agent and a command-line tool.** `wallvid set` (or the setup questions) starts the agent in the background; the other commands talk to it over a Unix socket that only your user can access (`~/Library/Application Support/wallvid/agent.sock`).
+- **The wallpaper:** one borderless window per display at desktop level (behind icons and widgets), all showing a single `AVQueuePlayer` through `AVPlayerLayer`s, so the video is decoded once (hardware decode via AVFoundation/VideoToolbox).
+- **One playback gate:** it plays only when *all* of these allow it: not paused by you, at least one display, desktop visible on some display (window occlusion, debounced to avoid flicker), screen unlocked, display awake, session active (fast user switching), and Low Power Mode off unless allowed.
+- **Display sleep:** `preventsDisplaySleepDuringVideoPlayback = false`.
+- **Launch at login:** a per-user LaunchAgent (`~/Library/LaunchAgents/local.wallvid.agent.plist`) that replays the last `wallvid set`. launchd restarts it after a crash but not after `wallvid stop`. (`SMAppService` needs an `.app` bundle; that comes with the planned menu bar app.)
+- **Files:** settings in `~/Library/Application Support/wallvid/config.json`; log at `~/Library/Logs/wallvid.log`, rotated at ~2 MB with one `.1` backup.
+
+## Command reference
+
 ```bash
-# CPU/memory while running
-ps -axo pid,%cpu,%mem,rss,comm | grep wallvid
+wallvid set <file-or-folder> [--interval <seconds>] [--all] [--allow-low-power]
+wallvid pause | resume | next | status | stop
+wallvid login [on|off]
+wallvid setup
+wallvid agent [<file-or-folder> options]   # run in the foreground with logs on stdout (Ctrl+C to stop)
+wallvid help [<command>]  |  wallvid <command> --help
+wallvid version
 ```
 
-For real power measurement, use Activity Monitor (Energy tab) and `powermetrics`.
+| Option | Meaning |
+|---|---|
+| `--interval <seconds>` | switch videos on a timer (default: play each video to its end) |
+| `--all` | also play `name.mp4` when `name_optimized.mp4` exists |
+| `--allow-low-power` | keep playing in Low Power Mode (default: pause) |
 
-## Project direction (planned)
+## Build from source
 
-MVP goals:
-- ~~Folder → desktop wallpaper (`wallvid set <folder>`)~~ ✅
-- ~~Playlist controls (`pause/resume/next/stop/status`)~~ ✅
-- ~~Pause on covered/lock/sleep/low-power~~ ✅ (power numbers still to be measured)
-- ~~Launch at login~~ ✅ (LaunchAgent plist; `SMAppService` once there's an app bundle)
-- ~~Homebrew install~~ ✅ (formula that builds from source)
-- Signed/notarized prebuilt binary (needs a Developer ID certificate)
+Requires macOS 14+ and the Xcode Command Line Tools (Swift 5.9+).
 
-Planned later:
-- Menu bar UI
+```bash
+git clone https://github.com/Amith-Abey-Stephen/wallvid.git
+cd wallvid
+swift build -c release
+.build/release/wallvid
+```
+
+To use your build everywhere, copy it onto your PATH (do this before `wallvid login on`, since the login item stores the program's path):
+
+```bash
+sudo cp .build/release/wallvid /usr/local/bin/
+```
+
+## Project layout
+
+| Path | What's in it |
+|---|---|
+| `Sources/wallvid/main.swift` | command-line parsing, help text, client commands |
+| `Sources/wallvid/Agent.swift` | the agent: windows, player, playback gate, log |
+| `Sources/wallvid/IPC.swift` | Unix socket protocol (client and server), single-instance lock |
+| `Sources/wallvid/Playlist.swift` | finding videos in a folder, duplicate filtering |
+| `Sources/wallvid/Login.swift` | saved settings and the launch-at-login LaunchAgent |
+| `Sources/wallvid/Wizard.swift` | interactive setup questions and control menu |
+| `scripts/make-formula.sh` | generates the Homebrew formula for a release |
+
+## Roadmap
+
+Done:
+- ✅ Folder → desktop wallpaper, playlist controls, power-aware pausing
+- ✅ Launch at login
+- ✅ Multiple displays (one shared player)
+- ✅ Interactive setup and control menu
+- ✅ Homebrew install
+
+Next:
+- Menu bar app (no Terminal needed), distributed as a signed and notarized `.dmg`
+- Power measurements (playing vs covered vs locked)
+
+Later:
 - Per-display folders
 - Time-of-day playlists
-- First-frame sync + original wallpaper save/restore
+- First-frame sync and saving/restoring the original wallpaper
 - Optional `convert` (AVAssetExportSession, no ffmpeg dependency)
 
-Non-goals:
-- No web wallpapers, no audio-reactive effects, no store, no heavy settings UI
-- No telemetry/network
+Not planned: web wallpapers, audio-reactive effects, a store, a heavy settings UI, telemetry or network features.
 
 ## Contributing
 
-Contributions are welcome.
-
-### Good first areas
-- Validation: occlusion behavior across Spaces/fullscreen/Stage Manager
-- Power measurements (playing vs covered vs locked) with reproducible notes
+Contributions are welcome. Good places to start:
+- Testing occlusion behaviour across Spaces, full-screen apps and Stage Manager
+- Power measurements with reproducible notes (Activity Monitor's Energy tab, `powermetrics`)
 - Multi-display testing (hot-plug, different resolutions, arrangement changes)
-- Folder scanning/filtering and playlist logic
 
-### Development workflow
-1. Fork the repo and create a branch:
-   ```bash
-   git checkout -b feat/your-change
-   ```
-2. Make focused changes (small PRs are easier to review).
-3. Build and test locally:
-   ```bash
-   swift build -c release
-   .build/release/wallvid agent /path/to/video.mp4
-   ```
-4. Open a pull request with:
-   - what changed
-   - why
-   - how you tested (macOS version, Apple Silicon/Intel, single/multi-display)
+Workflow:
+1. Fork the repo and create a branch: `git checkout -b feat/your-change`
+2. Keep changes focused; small PRs are easier to review.
+3. Build and test: `swift build -c release && .build/release/wallvid agent /path/to/video.mp4`
+4. Open a pull request with what changed, why, and how you tested (macOS version, Apple Silicon/Intel, single/multi-display).
 
-### Guidelines
-- Keep it **small, native, and dependency-free**.
-- Prefer Apple system frameworks (AVFoundation/AppKit).
-- Don’t add telemetry, analytics, or network calls.
-- Be careful with power: avoid polling/timers where notifications exist.
-- For UI/behavior changes, include a short before/after note or screenshot/video.
+Guidelines:
+- Keep it **small, native and dependency-free**; prefer Apple frameworks (AVFoundation, AppKit).
+- No telemetry, analytics or network calls.
+- Be careful with power: use notifications rather than polling or timers.
+- For behaviour changes, include a short before/after note, screenshot or video.
 
-### Releasing
+## Releasing
+
 1. Bump `version` in `Sources/wallvid/main.swift`, commit, then tag and push:
    ```bash
-   git tag v0.1.0 && git push origin master v0.1.0
+   git tag v0.2.0 && git push origin master v0.2.0
    ```
-2. Regenerate the formula in the tap repo (`github.com/Amith-Abey-Stephen/homebrew-tap`) and push it:
+2. Update the formula in the [tap repo](https://github.com/Amith-Abey-Stephen/homebrew-tap) and push it:
    ```bash
-   scripts/make-formula.sh 0.1.0 > ../homebrew-tap/Formula/wallvid.rb
+   scripts/make-formula.sh 0.2.0 > ../homebrew-tap/Formula/wallvid.rb
    ```
 
-## Security & privacy
+## Security
 
-- No network access by design.
-- No telemetry.
-- Should only read user-selected video files.
-- If you find a security issue, please report it privately to the maintainer before opening a public issue.
+If you find a security issue, please report it privately to the maintainer before opening a public issue.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [`LICENSE`](LICENSE).
