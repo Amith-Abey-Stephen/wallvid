@@ -3,3 +3,7 @@ spike
 
 # macOS
 .DS_Store
+
+# SwiftPM
+.build/
+.swiftpm/

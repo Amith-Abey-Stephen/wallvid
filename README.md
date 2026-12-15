@@ -2,7 +2,7 @@
 
 A tiny, open-source macOS tool that plays **videos from a folder** as a real desktop wallpaper (behind icons and widgets), with a focus on safety, simplicity, and low power use.
 
-> Status: **early spike/prototype**. The core desktop playback + pause behavior is being validated before building the full app.
+> Status: **early prototype**. The CLI and background agent work; launch-at-login, multi-display and packaging are next.
 
 ## Why
 
@@ -13,69 +13,64 @@ macOS doesn’t support arbitrary video wallpapers natively. Existing options ca
 - **Power-aware** — pauses when the desktop isn’t visible (target ~0% CPU when paused)
 - **Simple** — point it at a folder of videos and run
 
-## Current spike
-
-The spike (`spike.swift`) validates the core approach:
+## What it does
 
 - Desktop-level borderless window (behind desktop icons/widgets)
-- `AVQueuePlayer` + `AVPlayerLayer` playback
-- `preventsDisplaySleepDuringVideoPlayback = false` (does not block display sleep)
-- Single playback gate: occlusion, lock, sleep, session state, and Low Power Mode must ALL allow playback
+- `AVQueuePlayer` + `AVPlayerLayer` playback; does not block display sleep
+- Single playback gate: you, occlusion, lock, sleep, session state and Low Power Mode must ALL allow playback
 - Occlusion changes are debounced to avoid flicker during transitions
-- Interval switching does not unpause a paused wallpaper
-- Pause/resume on occlusion, screen lock/unlock, sleep/wake, fast user switching, Low Power Mode
-- Folder playlist support (`.mp4`, `.mov`, `.m4v`) with optional interval switching
-- Duplicate filtering: if `name_optimized.mp4` exists, `name.mp4` is skipped by default (`--all` includes both)
-- Basic screen-change handling
+- Folder playlist (`.mp4`, `.mov`, `.m4v`), played to the end or switched on a timer
+- Duplicate filtering: if `name_optimized.mp4` exists, `name.mp4` is skipped (`--all` includes both)
+- A background agent controlled by the `wallvid` CLI over a Unix socket (owner-only, in `~/Library/Application Support/wallvid/`)
 
-### Known limitations (spike)
+### Known limitations
 
 - Desktop only (no lock screen wallpaper)
-- Single-display/main-screen handling is basic
-- Filtering is simple: only `*_optimized` dedupe is handled (no full config yet)
-- No config file, CLI daemon, menu bar, launch-at-login, or wallpaper restore
+- Main screen only; multi-display is basic
+- No launch at login, menu bar, or wallpaper restore yet
 - Not packaged/signed/notarized yet
 
-## Quick start (spike)
+## Quick start
 
 ### Requirements
-- macOS 14+ (recommended)
-- Xcode Command Line Tools (`swiftc`)
+- macOS 14+
+- Xcode Command Line Tools (Swift 5.9+)
 
 ### Build
 ```bash
 git clone <your-repo-url>
 cd wallvid
-swiftc -O spike.swift -o spike
+swift build -c release
+# optional: put it on your PATH
+cp .build/release/wallvid /usr/local/bin/
 ```
 
-### Run
-Use a folder (switch every 20 seconds):
+### Use
 ```bash
-./spike "/path/to/videos" 20
+wallvid set ~/Movies/Wallpapers                  # play each video to its end, then the next
+wallvid set ~/Movies/Wallpapers --interval 300   # switch every 5 minutes
+wallvid set ~/Movies/Wallpapers --all            # include originals that have *_optimized copies
+wallvid set ~/Movies/Wallpapers --allow-low-power  # keep playing in Low Power Mode (default: pause)
+wallvid set ~/Movies/clip.mp4                    # a single video
+
+wallvid status
+wallvid pause      # stays paused until resume
+wallvid resume
+wallvid next
+wallvid stop       # quits the agent and removes the wallpaper
 ```
 
-Include original files even when optimized copies exist:
+`wallvid set` starts the agent in the background if it isn't running, or switches the running one to the new folder. The agent keeps running after you close the terminal. Logs go to `~/Library/Logs/wallvid.log`.
+
+To debug, run the agent in the foreground with logs on stdout (stop with `Ctrl+C`):
 ```bash
-./spike "/path/to/videos" 20 --all
+wallvid agent ~/Movies/Wallpapers --interval 20
 ```
-
-Allow playback while macOS Low Power Mode is active (safe default is to pause):
-```bash
-./spike "/path/to/videos" 20 --allow-low-power
-```
-
-Use a single video:
-```bash
-./spike "/path/to/video.mp4"
-```
-
-Stop with `Ctrl+C` (or `kill <pid>`).
 
 ### Quick checks
 ```bash
 # CPU/memory while running
-ps -axo pid,%cpu,%mem,rss,comm | grep spike
+ps -axo pid,%cpu,%mem,rss,comm | grep wallvid
 ```
 
 For real power measurement, use Activity Monitor (Energy tab) and `powermetrics`.
@@ -83,9 +78,9 @@ For real power measurement, use Activity Monitor (Energy tab) and `powermetrics`
 ## Project direction (planned)
 
 MVP goals:
-- Folder → desktop wallpaper (`wallvid set <folder>`)
-- Playlist controls (`pause/resume/next/stop/status`)
-- Pause on covered/lock/sleep/low-power (near-zero when not visible)
+- ~~Folder → desktop wallpaper (`wallvid set <folder>`)~~ ✅
+- ~~Playlist controls (`pause/resume/next/stop/status`)~~ ✅
+- ~~Pause on covered/lock/sleep/low-power~~ ✅ (power numbers still to be measured)
 - Launch at login (`SMAppService`)
 - Homebrew cask + signed/notarized release
 
@@ -105,11 +100,10 @@ Non-goals:
 Contributions are welcome.
 
 ### Good first areas
-- Spike validation: occlusion behavior across Spaces/fullscreen/Stage Manager
+- Validation: occlusion behavior across Spaces/fullscreen/Stage Manager
 - Power measurements (playing vs covered vs locked) with reproducible notes
 - Multi-display handling with one shared `AVPlayer`
 - Folder scanning/filtering and playlist logic
-- CLI/agent architecture (Unix socket IPC)
 
 ### Development workflow
 1. Fork the repo and create a branch:
@@ -119,8 +113,8 @@ Contributions are welcome.
 2. Make focused changes (small PRs are easier to review).
 3. Build and test locally:
    ```bash
-   swiftc -O spike.swift -o spike
-   ./spike /path/to/video.mp4
+   swift build -c release
+   .build/release/wallvid agent /path/to/video.mp4
    ```
 4. Open a pull request with:
    - what changed
