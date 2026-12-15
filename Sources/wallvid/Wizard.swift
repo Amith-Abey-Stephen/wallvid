@@ -60,6 +60,7 @@ private func homeLoop() {
             actions.append(Action("Change folder", run: changeFolder))
             actions.append(Action("Options", "timing, Low Power Mode, start at login", run: optionsScreen))
             actions.append(Action("Stop wallpaper") { perform("stop").message })
+            actions.append(Action("Help", "commands and tips") { showHelp(); return nil })
 
             guard let action = chooseAction(actions, zero: MenuItem(key: "0", label: "Quit", detail: "the wallpaper keeps playing"))
             else { return leave() }
@@ -83,7 +84,7 @@ private func homeLoop() {
                 }
                 return nil
             })
-            actions.append(Action("Help", "all commands") { showHelp(); return nil })
+            actions.append(Action("Help", "commands and tips") { showHelp(); return nil })
 
             guard let action = chooseAction(actions, zero: MenuItem(key: "0", label: "Quit")) else { return leave() }
             flash = action.run()
@@ -124,8 +125,10 @@ private func chooseAction(_ actions: [Action], zero: MenuItem) -> Action? {
 
 private func showHelp() {
     TUI.clear()
-    print(usage)
-    print(Style.dim("  Press any key to go back"), terminator: "")
+    header("Help")
+    print(quickHelp(inMenu: true))
+    print()
+    print(Style.dim("    Press any key to go back"), terminator: "")
     _ = readKey()
 }
 
@@ -347,7 +350,7 @@ private func pickFolder(title: String, current: String?, welcome: Bool = false, 
         if welcome {
             printBanner(compact: terminalHeight() < 36)
             print("  " + Style.bold("Welcome!") + " Let's turn your videos into your desktop wallpaper.")
-            print("  " + Style.dim("Three quick questions, about 30 seconds."))
+            print("  " + Style.dim("A few quick questions and you're done."))
         }
         header(title)
         print("  " + Style.bold("Which folder has your videos?"))
@@ -392,7 +395,7 @@ private func pickFolder(title: String, current: String?, welcome: Bool = false, 
                 if raw == nil { message = Style.yellow("No folder chosen.") + " Pick an option below, or try again."; continue }
             } else if key == typeKey {
                 print("\n")
-                print(Style.dim("  Paste the path and press Enter (Esc to go back)."))
+                print(Style.dim("  Paste the path and press return (esc to go back)."))
                 print(Style.dim("  To copy one: right-click a folder in Finder, hold ⌥ Option, choose “Copy … as Pathname”."))
                 print()
                 raw = readText("  Folder: ")
@@ -520,7 +523,7 @@ private func pickVideos(title: String, path: String, current: [String]?) -> Vide
             print("  " + pad("1–\(names.count)", 8) + "tick or untick a video by its number")
         }
         print("  " + pad("a", 8) + "tick all")
-        print("  " + pad("Enter", 8) + Style.bold("continue") + Style.dim("      Esc  go back"))
+        print("  " + pad("return", 8) + Style.bold("continue") + Style.dim("      esc  go back"))
         if let message {
             print()
             print("  " + message)

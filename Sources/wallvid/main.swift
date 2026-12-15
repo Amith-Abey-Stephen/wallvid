@@ -2,13 +2,53 @@ import AppKit
 
 let version = "0.1.3"
 
-let usage = """
+/// The everyday help: short, grouped, in plain words. `wallvid help all` has everything.
+func quickHelp(inMenu: Bool = false) -> String {
+    func section(_ title: String) -> String { "  " + Style.bold(Style.cyan(title)) }
+    func row(_ command: String, _ what: String) -> String {
+        "    " + Style.bold(pad(command, 22)) + what
+    }
+    var lines: [String] = []
+    if inMenu {
+        lines += ["  You're in the menu now. These also work from any Terminal window.", ""]
+    } else {
+        lines += ["", "  " + Style.bold("wallvid") + Style.dim(" \(version) · video wallpaper for your Mac"), ""]
+        lines += [section("Start here"),
+                  row("wallvid", "open the menu (the first time, a short setup)"), ""]
+    }
+    lines += [
+        section("Quick commands"),
+        row("wallvid pause", "pause the wallpaper"),
+        row("wallvid resume", "play it again"),
+        row("wallvid next", "skip to the next video"),
+        row("wallvid status", "what's playing, or why it's paused"),
+        row("wallvid stop", "turn the wallpaper off"),
+        row("wallvid set <folder>", "play a different folder"),
+        row("wallvid login on|off", "start with your Mac, or don't"),
+        "",
+        section("Good to know"),
+        "    • It pauses by itself when windows cover the desktop, the screen is",
+        "      locked or asleep, or your Mac is in Low Power Mode.",
+        "    • It never keeps your display awake and never goes online.",
+        "",
+        section("Remove wallvid"),
+        "    wallvid login off && wallvid stop && brew uninstall wallvid",
+        "",
+        Style.dim("  Everything else: wallvid help all  ·  one command: wallvid help <command>"),
+    ]
+    return lines.joined(separator: "\n")
+}
+
+let usage = quickHelp()
+
+/// The full reference, for `wallvid help all`.
+let fullReference = """
 wallvid \(version) — play a folder of videos as your desktop wallpaper
 
 the easy way:
   wallvid                          open wallvid: a guided setup the first time, then a
                                    menu to pause, skip, choose videos, change folder or
-                                   options, and stop (press q to close it)
+                                   options, and stop (press 0 to close it)
 
 usage: wallvid <command> [options]
 
@@ -23,7 +63,7 @@ commands:
   setup                            run the guided setup again
   agent [<file-or-folder>] [options]
                                    run the agent in this terminal, logging here (for debugging)
-  help [<command>]                 show this help, or help for one command
+  help [all|<command>]             short help, everything, or help for one command
   version                          print the version
 
 options (set, agent):
@@ -125,12 +165,13 @@ let commandHelp: [String: String] = [
     Plain `wallvid` runs this the first time, and afterwards opens a menu to
     pause, skip, choose videos, change folder or options, and stop.
     """,
-    "help": "usage: wallvid help [<command>]",
+    "help": "usage: wallvid help [all|<command>]",
     "version": "usage: wallvid version",
 ]
 
 func printHelp(_ command: String?) {
     guard let command else { print(usage); return }
+    if command == "all" { print(fullReference); return }
     guard let text = commandHelp[command] else { fail("no help for unknown command: \(command)", code: 64) }
     print(text)
 }
