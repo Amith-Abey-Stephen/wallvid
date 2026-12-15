@@ -1,10 +1,16 @@
 #!/bin/bash
 # Prints the Homebrew formula for a released version of wallvid.
 #
-#   scripts/make-formula.sh 0.1.0 > ../homebrew-tap/Formula/wallvid.rb
+#   scripts/make-formula.sh 0.1.2 > ../homebrew-tap/Formula/wallvid.rb
 #
-# The tag v<version> must already be pushed to GitHub. Set WALLVID_TARBALL to a
-# local .tar.gz to compute the checksum from a file instead (for testing).
+# The tag v<version> must already be pushed to GitHub.
+#
+# Optional environment:
+#   BOTTLE_SHA       sha256 of the Apple Silicon bottle; adds a `bottle do` block so
+#                    Apple Silicon Macs download a prebuilt copy instead of building
+#   BOTTLE_CELLAR    cellar value from `brew bottle` (default :any_skip_relocation)
+#   BOTTLE_ROOT_URL  where bottles are downloaded from (default: the GitHub release)
+#   WALLVID_TARBALL  compute the source checksum from a local .tar.gz (for testing)
 set -euo pipefail
 
 version="${1:?usage: make-formula.sh <version>}"
@@ -18,38 +24,46 @@ else
   sha=$(curl -fsSL "$url" | shasum -a 256 | cut -d' ' -f1)
 fi
 
+bottle=""
+if [[ -n "${BOTTLE_SHA:-}" ]]; then
+  root_url="${BOTTLE_ROOT_URL:-https://github.com/${repo}/releases/download/v${version}}"
+  cellar="${BOTTLE_CELLAR:-:any_skip_relocation}"
+  # Built with a macOS 14 deployment target, so the Sonoma bottle also serves newer macOS.
+  bottle="
+  bottle do
+    root_url \"${root_url}\"
+    sha256 cellar: ${cellar}, arm64_sonoma: \"${BOTTLE_SHA}\"
+  end
+"
+fi
+
 cat <<FORMULA
 class Wallvid < Formula
-  desc "Play a folder of videos as your macOS desktop wallpaper"
+  desc "Turn your videos into a live desktop wallpaper"
   homepage "https://github.com/${repo}"
   url "${url}"
   sha256 "${sha}"
   license "MIT"
-
+${bottle}
   depends_on macos: :sonoma
 
   def install
+    ohai "Building wallvid for your Mac (about a minute)…"
     system "swift", "build", "--disable-sandbox", "-c", "release"
     bin.install ".build/release/wallvid"
   end
 
   def caveats
     <<~EOS
-      wallvid is installed!
+      ✓ wallvid is ready!
 
-      To get started, type:
+        Next step, type:   wallvid
 
-          wallvid
+        It walks you through choosing your videos (about 30 seconds),
+        then your wallpaper starts playing.
 
-      It asks a few simple questions (like which folder of videos to use)
-      and then starts your video wallpaper.
-
-      Later, type "wallvid" again for a menu to pause, skip to the next
-      video, change folders, or stop. Type "wallvid help" to see everything.
-
-      To remove wallvid completely:
-
-          wallvid login off && wallvid stop && brew uninstall wallvid
+        Help:        wallvid help
+        Uninstall:   wallvid login off && wallvid stop && brew uninstall wallvid
     EOS
   end
 

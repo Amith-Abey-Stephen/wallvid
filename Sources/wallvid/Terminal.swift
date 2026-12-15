@@ -225,7 +225,7 @@ func printMenu(_ items: [MenuItem], indent: String = "    ") {
 func choose(_ items: [MenuItem], escapeKey: Character? = nil, enterKey: Character? = nil) -> Character {
     printMenu(items)
     print()
-    print(Style.dim("    Press a key"), terminator: "")
+    print(Style.dim("    Press a number"), terminator: "")
     let key = waitForKey(Set(items.map(\.key)), escapeKey: escapeKey, enterKey: enterKey)
     print()
     return key

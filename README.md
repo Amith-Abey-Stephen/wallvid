@@ -29,7 +29,9 @@ Open **Terminal** and paste:
 brew install amith-abey-stephen/tap/wallvid
 ```
 
-It takes about a minute or two, because Homebrew builds wallvid on your Mac.
+- The first time, Homebrew asks **"Do you want to proceed with the trust change?"**. Type `y`; that's Homebrew checking you want to install from wallvid's own source.
+- On Apple Silicon Macs (M1 and newer) it installs in seconds. Intel Macs build it first, which takes about a minute.
+- You may see notes from Homebrew itself (for example about updating Xcode). They're harmless and don't affect wallvid.
 
 ## Get started
 
@@ -39,12 +41,12 @@ In Terminal, type:
 wallvid
 ```
 
-You'll see the wallvid logo and a short guided setup. Each step is a single key press:
+You'll see the wallvid logo and a short guided setup. Each choice is a single number key (`0` goes back):
 
-1. **Choose your videos folder.** Press `f` to pick it in a Finder window, press a number for a common folder (like Movies or Downloads), or drag a folder from Finder into the Terminal window.
-2. **Choose which videos play.** All of them are on to start; press a number to turn one off, then Enter.
+1. **Choose your videos folder.** Press `1` to pick it in a Finder window, press the number of a common folder (like Movies or Downloads), or drag a folder from Finder into the Terminal window.
+2. **Choose which videos play.** All of them are on to start; press a video's number to turn it off, then Enter.
 3. **Choose how often the video changes:** when each video ends, every 5 minutes, every hour, every day, or your own time.
-4. **Start with your Mac?** Press `y` to have it start every time you log in.
+4. **Start with your Mac?** Press `1` to have it start every time you log in.
 
 ```
   wallvid  ›  Setup · Step 1: your videos
@@ -52,36 +54,36 @@ You'll see the wallvid logo and a short guided setup. Each step is a single key 
 
   Where are your videos?
 
-     f   Browse in Finder…      opens a window to pick a folder
-     1   Movies                 ~/Movies  ·  3 videos
-     t   Type or paste a path
-     b   Back
+     1   Browse in Finder…      opens a window to pick a folder
+     2   Movies                 ~/Movies  ·  3 videos
+     3   Type or paste a path
+     0   Back
 ```
 
 When it's done you'll see **✓ All set! Your wallpaper is playing.** You can close Terminal; the wallpaper keeps playing.
 
 ### Where's my folder?
 
-- **Easiest:** press `f` and pick the folder in the window that opens.
+- **Easiest:** press `1` and pick the folder in the window that opens.
 - **Drag and drop:** drag the folder from Finder into the Terminal window.
-- **Copy its path:** in Finder, right-click the folder, hold the **Option (⌥)** key, and choose **Copy "…" as Pathname**. Then press `t` in wallvid and paste.
+- **Copy its path:** in Finder, right-click the folder, hold the **Option (⌥)** key, and choose **Copy "…" as Pathname**. Then choose **Type or paste a path** in wallvid and paste.
 
 ## Everyday use
 
-Type `wallvid` any time. It shows what's playing and a menu that stays open until you press `q`:
+Type `wallvid` any time. It shows what's playing and a menu that stays open until you press `0`:
 
 ```
   ▶ Playing beach
     video 1 of 3  ·  changes every hour (next in 42 minutes)
     from ~/Movies/Wallpapers  ·  starts at login
 
-     p   Pause
-     n   Next video
-     v   Choose videos    pick which ones play
-     f   Change folder
-     o   Options          timing, Low Power Mode, start at login
-     s   Stop wallpaper
-     q   Quit             the wallpaper keeps playing
+     1   Pause
+     2   Next video
+     3   Choose videos    pick which ones play
+     4   Change folder
+     5   Options          timing, Low Power Mode, start at login
+     6   Stop wallpaper
+     0   Quit             the wallpaper keeps playing
 ```
 
 Prefer typing commands? These work too:
@@ -111,7 +113,7 @@ Prefer typing commands? These work too:
 - `⏸ Paused: windows are covering the desktop`: it plays again when you can see the desktop.
 - `⏸ Paused: your Mac is in Low Power Mode`: turn off Low Power Mode, or in `wallvid` go to **Options › In Low Power Mode** and choose to keep playing.
 - `⏸ Paused: you paused it`: type `wallvid resume`.
-- `○ The wallpaper is off`: type `wallvid` and press `s` to start it.
+- `○ The wallpaper is off`: type `wallvid` and press `1` (Start wallpaper).
 
 **It didn't start after I restarted my Mac.** Check that it's set to start at login with `wallvid login`, and that it's switched on under System Settings › General › Login Items & Extensions.
 
@@ -195,6 +197,7 @@ sudo cp .build/release/wallvid /usr/local/bin/
 | `Sources/wallvid/Wizard.swift` | guided setup, home menu, folder/video/timing pickers |
 | `Sources/wallvid/Terminal.swift` | banner, colours, single-key input, full-screen session |
 | `scripts/make-formula.sh` | generates the Homebrew formula for a release |
+| `scripts/make-bottle.sh` | builds and checks the prebuilt Apple Silicon bottle, writes the final formula |
 
 ## Roadmap
 
@@ -203,7 +206,7 @@ Done:
 - ✅ Launch at login
 - ✅ Multiple displays (one shared player)
 - ✅ Guided setup and menu (single key presses, Finder folder picker, choose which videos play)
-- ✅ Homebrew install
+- ✅ Homebrew install (prebuilt on Apple Silicon)
 
 Next:
 - Menu bar app (no Terminal needed), distributed as a signed and notarized `.dmg`
@@ -242,10 +245,18 @@ Guidelines:
    ```bash
    git tag v0.2.0 && git push origin master v0.2.0
    ```
-2. Update the formula in the [tap repo](https://github.com/Amith-Abey-Stephen/homebrew-tap) and push it:
+2. Build the Apple Silicon bottle (prebuilt package). The script builds it, checks it installs, and writes the formula. Run `brew uninstall wallvid` first if you have it installed.
    ```bash
-   scripts/make-formula.sh 0.2.0 > ../homebrew-tap/Formula/wallvid.rb
+   scripts/make-bottle.sh 0.2.0
    ```
+3. On GitHub, open the `v0.2.0` tag, create a release, attach `dist/wallvid-0.2.0.arm64_sonoma.bottle.tar.gz`, and publish.
+4. Update the [tap](https://github.com/Amith-Abey-Stephen/homebrew-tap):
+   ```bash
+   cp dist/wallvid.rb ../homebrew-tap/Formula/wallvid.rb
+   cd ../homebrew-tap && git commit -am "wallvid 0.2.0" && git push
+   ```
+
+Without step 2–3 (`scripts/make-formula.sh <version>` alone), the formula builds from source on every Mac.
 
 ## Security
 

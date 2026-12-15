@@ -44,41 +44,36 @@ private func homeLoop() {
 
         if let s = status, isRunning(s) {
             let userPaused = s.reason == "paused by user"
-            var items = [MenuItem(key: "p", label: userPaused ? "Resume" : "Pause")]
-            if s.count > 1 { items.append(MenuItem(key: "n", label: "Next video")) }
-            items.append(MenuItem(key: "v", label: "Choose videos", detail: "pick which ones play"))
-            items.append(MenuItem(key: "f", label: "Change folder"))
-            items.append(MenuItem(key: "o", label: "Options", detail: "timing, Low Power Mode, start at login"))
-            items.append(MenuItem(key: "s", label: "Stop wallpaper"))
-            items.append(MenuItem(key: "q", label: "Quit", detail: "the wallpaper keeps playing"))
+            var actions: [Action] = [
+                Action(userPaused ? "Resume" : "Pause") { perform(userPaused ? "resume" : "pause").message },
+            ]
+            if s.count > 1 { actions.append(Action("Next video") { perform("next").message }) }
+            actions.append(Action("Choose videos", "pick which ones play", run: chooseVideos))
+            actions.append(Action("Change folder", run: changeFolder))
+            actions.append(Action("Options", "timing, Low Power Mode, start at login", run: optionsScreen))
+            actions.append(Action("Stop wallpaper") { perform("stop").message })
 
-            switch choose(items, escapeKey: "q") {
-            case "p": flash = perform(userPaused ? "resume" : "pause").message
-            case "n": flash = perform("next").message
-            case "v": flash = chooseVideos()
-            case "f": flash = changeFolder()
-            case "o": flash = optionsScreen()
-            case "s": flash = perform("stop").message
-            default: return leave()
-            }
+            guard let action = chooseAction(actions, zero: MenuItem(key: "0", label: "Quit", detail: "the wallpaper keeps playing"))
+            else { return leave() }
+            flash = action.run()
         } else {
             let saved = SavedConfig.load()
-            var items: [MenuItem] = []
-            if let saved { items.append(MenuItem(key: "s", label: "Start wallpaper", detail: displayPath(saved.path))) }
-            items.append(MenuItem(key: "w", label: saved == nil ? "Set up wallpaper" : "Set up something new"))
-            items.append(MenuItem(key: "h", label: "Help", detail: "all commands"))
-            items.append(MenuItem(key: "q", label: "Quit"))
-
-            switch choose(items, escapeKey: "q") {
-            case "s":
-                if let saved { flash = apply(saved.options, success: "Your wallpaper is playing again.") }
-            case "w":
-                if runSetup(firstRun: false) == .quit { return leave() }
-            case "h":
-                showHelp()
-            default:
-                return leave()
+            var quitRequested = false
+            var actions: [Action] = []
+            if let saved {
+                actions.append(Action("Start wallpaper", displayPath(saved.path)) {
+                    apply(saved.options, success: "Your wallpaper is playing again.")
+                })
             }
+            actions.append(Action(saved == nil ? "Set up wallpaper" : "Set up something new") {
+                quitRequested = runSetup(firstRun: false) == .quit
+                return nil
+            })
+            actions.append(Action("Help", "all commands") { showHelp(); return nil })
+
+            guard let action = chooseAction(actions, zero: MenuItem(key: "0", label: "Quit")) else { return leave() }
+            flash = action.run()
+            if quitRequested { return leave() }
         }
     }
 }
@@ -91,6 +86,27 @@ private func leave() {
     print(Style.dim(isRunning(status)
         ? "  Type wallvid anytime to pause, skip or change it."
         : "  Type wallvid to start it."))
+}
+
+/// A numbered menu entry with what it does.
+private struct Action {
+    let label: String
+    let detail: String?
+    let run: () -> String?
+    init(_ label: String, _ detail: String? = nil, run: @escaping () -> String?) {
+        self.label = label
+        self.detail = detail
+        self.run = run
+    }
+}
+
+/// Numbers the actions 1, 2, 3… and adds `zero` as 0. Returns nil when 0 (or Esc) is chosen.
+private func chooseAction(_ actions: [Action], zero: MenuItem) -> Action? {
+    var items = actions.enumerated().map { MenuItem(key: Character(String($0.offset + 1)), label: $0.element.label, detail: $0.element.detail) }
+    items.append(zero)
+    let key = choose(items, escapeKey: "0")
+    guard key != "0", let n = Int(String(key)) else { return nil }
+    return actions[n - 1]
 }
 
 private func showHelp() {
@@ -115,8 +131,8 @@ private func runSetup(firstRun: Bool) -> SetupResult {
         print("  " + Style.bold("Welcome!") + " Let's turn your videos into your desktop wallpaper.")
         print("  It takes about 30 seconds.")
         print()
-        print(Style.dim("    Press Enter to start, or q to quit"), terminator: "")
-        guard waitForKey(["q"], escapeKey: "q", enterKey: "\n") == "\n" else { return .quit }
+        print(Style.dim("    Press Enter to start, or 0 to quit"), terminator: "")
+        guard waitForKey(["0", "q"], escapeKey: "0", enterKey: "\n") == "\n" else { return .quit }
     }
 
     // Folder
@@ -151,12 +167,12 @@ private func runSetup(firstRun: Bool) -> SetupResult {
         print("  wallvid normally pauses the wallpaper in Low Power Mode.")
         print()
         let key = choose([
-            MenuItem(key: "y", label: "Play anyway"),
-            MenuItem(key: "n", label: "Pause to save battery", detail: "recommended on battery"),
-            MenuItem(key: "b", label: "Cancel setup"),
-        ], escapeKey: "b")
-        if key == "b" { return .cancelled }
-        options.allowLowPower = key == "y"
+            MenuItem(key: "1", label: "Play anyway"),
+            MenuItem(key: "2", label: "Pause to save battery", detail: "recommended on battery"),
+            MenuItem(key: "0", label: "Cancel setup"),
+        ], escapeKey: "0")
+        if key == "0" { return .cancelled }
+        options.allowLowPower = key == "1"
     }
 
     // Login
@@ -165,11 +181,11 @@ private func runSetup(firstRun: Bool) -> SetupResult {
     print("  Should the wallpaper start by itself every time you log in?")
     print()
     let loginKey = choose([
-        MenuItem(key: "y", label: "Yes, start automatically"),
-        MenuItem(key: "n", label: "No, I'll start it myself"),
-        MenuItem(key: "b", label: "Cancel setup"),
-    ], escapeKey: "b")
-    if loginKey == "b" { return .cancelled }
+        MenuItem(key: "1", label: "Yes, start automatically"),
+        MenuItem(key: "2", label: "No, I'll start it myself"),
+        MenuItem(key: "0", label: "Cancel setup"),
+    ], escapeKey: "0")
+    if loginKey == "0" { return .cancelled }
 
     // Start
     TUI.clear()
@@ -178,7 +194,7 @@ private func runSetup(firstRun: Bool) -> SetupResult {
     let status: AgentStatus?
     do {
         status = try applyOptions(options)
-        try setLogin(loginKey == "y")
+        try setLogin(loginKey == "1")
     } catch {
         print()
         print("  " + Style.red("✗ ") + "\(error)")
@@ -196,14 +212,14 @@ private func runSetup(firstRun: Bool) -> SetupResult {
     let count = status?.count ?? chosenCount
     print("    " + Style.green("▶") + "  \(name)" + Style.dim(count > 1 ? "  ·  \(count) videos, \(switchingText(options.interval))" : ""))
     print("    " + Style.cyan("⌂") + "  from \(displayPath(path))")
-    if loginKey == "y" { print("    " + Style.cyan("↻") + "  starts automatically when you log in") }
+    if loginKey == "1" { print("    " + Style.cyan("↻") + "  starts automatically when you log in") }
     if options.allowLowPower { print("    " + Style.cyan("⚡") + "  keeps playing in Low Power Mode") }
     print()
     print("  Type " + Style.bold("wallvid") + " anytime to pause, skip or change it.")
     print("  You can close this window; the wallpaper keeps playing.")
     print()
-    print(Style.dim("    Press Enter for the menu, or q to quit"), terminator: "")
-    return waitForKey(["q"], escapeKey: "q", enterKey: "\n") == "q" ? .quit : .openMenu
+    print(Style.dim("    Press Enter for the menu, or 0 to quit"), terminator: "")
+    return waitForKey(["0", "q"], escapeKey: "0", enterKey: "\n") == "\n" ? .openMenu : .quit
 }
 
 private func header(_ title: String) {
@@ -255,25 +271,25 @@ private func optionsScreen() -> String? {
             note = nil
         }
         let key = choose([
-            MenuItem(key: "t", label: "Change videos", detail: options.interval > 0
+            MenuItem(key: "1", label: "Change videos", detail: options.interval > 0
                 ? "every \(humanDuration(options.interval))" : "when each video ends"),
-            MenuItem(key: "l", label: "In Low Power Mode", detail: options.allowLowPower ? "keep playing" : "pause to save battery"),
-            MenuItem(key: "a", label: "Start at login", detail: LoginItem.isEnabled ? "on" : "off"),
-            MenuItem(key: "b", label: "Back"),
-        ], escapeKey: "b")
+            MenuItem(key: "2", label: "In Low Power Mode", detail: options.allowLowPower ? "keep playing" : "pause to save battery"),
+            MenuItem(key: "3", label: "Start at login", detail: LoginItem.isEnabled ? "on" : "off"),
+            MenuItem(key: "0", label: "Back"),
+        ], escapeKey: "0")
 
         switch key {
-        case "t":
+        case "1":
             if let interval = askTiming(title: "Options › Timing", current: options.interval) {
                 options.interval = interval
                 note = apply(options, success: "Videos now " + switchingText(interval).replacingOccurrences(of: "changes", with: "change") + ".")
             }
-        case "l":
+        case "2":
             options.allowLowPower.toggle()
             note = apply(options, success: options.allowLowPower
                 ? "It now keeps playing in Low Power Mode."
                 : "It now pauses in Low Power Mode to save battery.")
-        case "a":
+        case "3":
             let turnOn = !LoginItem.isEnabled
             do {
                 try setLogin(turnOn)
@@ -315,28 +331,29 @@ private func pickFolder(title: String, current: String?) -> String? {
         print("  Where are your videos?")
         print()
 
-        var items = [MenuItem(key: "f", label: "Browse in Finder…", detail: "opens a window to pick a folder")]
+        var items = [MenuItem(key: "1", label: "Browse in Finder…", detail: "opens a window to pick a folder")]
         var shortcuts: [Character: String] = [:]
         for (name, path) in folderSuggestions(current: current) {
             let count = loadVideos(from: path, includeDuplicates: false).count
-            guard count > 0, shortcuts.count < 9 else { continue }
-            let key = Character(String(shortcuts.count + 1))
+            guard count > 0, items.count < 8 else { continue }
+            let key = Character(String(items.count + 1))
             shortcuts[key] = path
             items.append(MenuItem(key: key, label: name, detail: "\(displayPath(path))  ·  \(count) video\(count == 1 ? "" : "s")"))
         }
-        items.append(MenuItem(key: "t", label: "Type or paste a path"))
-        items.append(MenuItem(key: "b", label: "Back"))
+        let typeKey = Character(String(items.count + 1))
+        items.append(MenuItem(key: typeKey, label: "Type or paste a path"))
+        items.append(MenuItem(key: "0", label: "Back"))
         printMenu(items)
         print()
         print(Style.dim("  Tip: you can also drag a folder from Finder into this window."))
         print(Style.dim("  To copy a folder's path: right-click it in Finder, hold the Option (⌥) key,"))
-        print(Style.dim("  and choose “Copy … as Pathname”. Then press t and paste it."))
+        print(Style.dim("  and choose “Copy … as Pathname”. Then press \(typeKey) and paste it."))
         if let message {
             print()
             print("  " + message)
         }
         print()
-        print(Style.dim("    Press a key"), terminator: "")
+        print(Style.dim("    Press a number"), terminator: "")
 
         var raw: String?
         switch readKey() {
@@ -346,12 +363,12 @@ private func pickFolder(title: String, current: String?) -> String? {
             raw = readText("  Path: ", initial: String(c))
         case .char(let c):
             let key = Character(c.lowercased())
-            if key == "b" { return nil }
-            if key == "f" {
+            if key == "0" { return nil }
+            if key == "1" {
                 print("\n\n  Opening a Finder window…")
                 raw = browseInFinder(startAt: current)
                 if raw == nil { message = Style.dim("No folder picked."); continue }
-            } else if key == "t" {
+            } else if key == typeKey {
                 print("\n")
                 raw = readText("  Path (Esc to go back): ")
             } else if let path = shortcuts[key] {
@@ -516,11 +533,11 @@ private func askTiming(title: String, current: TimeInterval) -> TimeInterval? {
         }
         var items = presets.map { MenuItem(key: $0.0, label: $0.1, detail: $0.2 == current ? "current" : nil) }
         let isCustom = !presets.contains { $0.2 == current }
-        items.append(MenuItem(key: "c", label: "Custom…", detail: isCustom
+        items.append(MenuItem(key: "6", label: "Custom…", detail: isCustom
             ? "current: every \(humanDuration(current))" : "for example 30s, 10m or 2h"))
-        items.append(MenuItem(key: "b", label: "Back"))
-        let key = choose(items, escapeKey: "b")
-        if key == "b" { return nil }
+        items.append(MenuItem(key: "0", label: "Back"))
+        let key = choose(items, escapeKey: "0")
+        if key == "0" { return nil }
         if let preset = presets.first(where: { $0.0 == key }) { return preset.2 }
 
         print()
