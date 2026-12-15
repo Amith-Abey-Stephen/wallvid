@@ -35,10 +35,21 @@ class Wallvid < Formula
 
   def caveats
     <<~EOS
-      Run \`wallvid\` to set up your wallpaper (or \`wallvid help\` for all commands).
+      wallvid is installed!
 
-      Before uninstalling, turn off launch at login and stop it:
-        wallvid login off && wallvid stop
+      To get started, type:
+
+          wallvid
+
+      It asks a few simple questions (like which folder of videos to use)
+      and then starts your video wallpaper.
+
+      Later, type "wallvid" again for a menu to pause, skip to the next
+      video, change folders, or stop. Type "wallvid help" to see everything.
+
+      To remove wallvid completely:
+
+          wallvid login off && wallvid stop && brew uninstall wallvid
     EOS
   end
 
