@@ -2,7 +2,7 @@
 
 A tiny, open-source macOS tool that plays **videos from a folder** as a real desktop wallpaper (behind icons and widgets), with a focus on safety, simplicity, and low power use.
 
-> Status: **early prototype**. The CLI and background agent work; launch-at-login, multi-display and packaging are next.
+> Status: **early prototype**. The CLI, background agent and launch at login work; multi-display and packaging are next.
 
 ## Why
 
@@ -27,7 +27,7 @@ macOS doesn’t support arbitrary video wallpapers natively. Existing options ca
 
 - Desktop only (no lock screen wallpaper)
 - Main screen only; multi-display is basic
-- No launch at login, menu bar, or wallpaper restore yet
+- No menu bar or wallpaper restore yet
 - Not packaged/signed/notarized yet
 
 ## Quick start
@@ -46,6 +46,9 @@ cp .build/release/wallvid /usr/local/bin/
 ```
 
 ### Use
+The easiest way: run `wallvid` with no arguments. It asks a few questions (folder, how to switch, Low Power Mode, launch at login), shows a summary and starts. You can drag a folder from Finder into the terminal. When it's already running, `wallvid` shows a menu instead: pause/resume, next, change setup, launch at login, stop. `wallvid setup` always opens the questions.
+
+Or use commands directly:
 ```bash
 wallvid set ~/Movies/Wallpapers                  # play each video to its end, then the next
 wallvid set ~/Movies/Wallpapers --interval 300   # switch every 5 minutes
@@ -60,6 +63,14 @@ wallvid next
 wallvid stop       # quits the agent and removes the wallpaper
 ```
 
+### Launch at login
+```bash
+wallvid login on    # start at login, playing the folder/options from your last `wallvid set`
+wallvid login       # show whether it's on
+wallvid login off
+```
+This writes a per-user LaunchAgent (`~/Library/LaunchAgents/local.wallvid.agent.plist`); `SMAppService` needs an `.app` bundle, which a CLI doesn't have. launchd restarts the agent if it crashes, but not after `wallvid stop` (it comes back at the next login). Install `wallvid` somewhere permanent (e.g. `/usr/local/bin`) before `wallvid login on`, since the login item stores its path. macOS lists it under System Settings › General › Login Items & Extensions.
+
 `wallvid set` starts the agent in the background if it isn't running, or switches the running one to the new folder. The agent keeps running after you close the terminal; `wallvid stop` ends it completely. Logs go to `~/Library/Logs/wallvid.log` (capped at ~2 MB, with one `.1` backup).
 
 Run `wallvid help` for every command and option, or `wallvid <command> --help` for one command.
@@ -71,6 +82,7 @@ wallvid agent ~/Movies/Wallpapers --interval 20
 
 ### Uninstall
 ```bash
+wallvid login off
 wallvid stop
 rm "$(command -v wallvid)"
 rm -rf ~/Library/Application\ Support/wallvid ~/Library/Logs/wallvid.log*
@@ -90,7 +102,7 @@ MVP goals:
 - ~~Folder → desktop wallpaper (`wallvid set <folder>`)~~ ✅
 - ~~Playlist controls (`pause/resume/next/stop/status`)~~ ✅
 - ~~Pause on covered/lock/sleep/low-power~~ ✅ (power numbers still to be measured)
-- Launch at login (`SMAppService`)
+- ~~Launch at login~~ ✅ (LaunchAgent plist; `SMAppService` once there's an app bundle)
 - Homebrew cask + signed/notarized release
 
 Planned later:

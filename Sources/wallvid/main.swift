@@ -14,6 +14,10 @@ commands:
   next                             skip to the next video
   status                           show what is playing, and why it's paused
   stop                             quit the agent and remove the wallpaper
+  login [on|off]                   start the wallpaper at login (uses the last `set`)
+  setup                            answer a few questions instead of using options
+                                   (running plain `wallvid` does this too, or shows a
+                                   control menu when it's already running)
   agent [<file-or-folder>] [options]
                                    run the agent in this terminal, logging here (for debugging)
   help [<command>]                 show this help, or help for one command
@@ -35,9 +39,11 @@ asleep, you switch user, or Low Power Mode is on.
 
 files:
   ~/Library/Logs/wallvid.log                  agent log (capped at ~2 MB, one backup .1)
-  ~/Library/Application Support/wallvid/      control socket and lock file
+  ~/Library/Application Support/wallvid/      saved settings, control socket, lock file
+  ~/Library/LaunchAgents/local.wallvid.agent.plist   login item (`wallvid login on`)
 
 uninstall:
+  wallvid login off
   wallvid stop
   rm "$(command -v wallvid)"
   rm -rf ~/Library/Application\\ Support/wallvid ~/Library/Logs/wallvid.log*
@@ -80,19 +86,41 @@ let commandHelp: [String: String] = [
     "status": """
     usage: wallvid status
 
-    Shows whether the agent is running, the current video, and why it's paused.
+    Shows whether the agent is running, the current video, why it's paused,
+    and whether launch at login is on.
     Exits 0 when running, 3 when not running.
     """,
     "stop": """
     usage: wallvid stop
 
     Quits the agent and removes the wallpaper. Nothing keeps running afterwards.
+    With `wallvid login on`, it starts again at your next login.
     """,
     "agent": """
     usage: wallvid agent [<file-or-folder>] [--interval <seconds>] [--all] [--allow-low-power]
 
     Runs the agent in this terminal with logs printed here, for debugging.
     Stop it with Ctrl+C. `wallvid set` starts the same agent in the background.
+    """,
+    "login": """
+    usage: wallvid login [on|off]
+
+    on    start the wallpaper automatically when you log in, playing the folder and
+          options from your last `wallvid set`. It also restarts after a crash.
+    off   stop starting at login. The wallpaper that's running now keeps running.
+    (no argument) show whether it's on.
+
+    `wallvid stop` stops it until your next login; it is not restarted in between.
+    """,
+    "setup": """
+    usage: wallvid setup
+
+    Asks a few questions (folder, how to switch, Low Power Mode, launch at login),
+    shows a summary and starts the wallpaper. You can drag a folder from Finder
+    into the terminal when it asks for the location.
+
+    Running plain `wallvid` does the same, or shows a control menu
+    (pause/resume, next, change setup, login, stop) when it's already running.
     """,
     "help": "usage: wallvid help [<command>]",
     "version": "usage: wallvid version",
@@ -177,7 +205,11 @@ func spawnAgent() {
 }
 
 func cmdSet(_ args: [String]) {
-    let options = parsePlayOptions(args)
+    startPlaying(parsePlayOptions(args))
+}
+
+/// Starts the agent if needed, applies the options, and saves them for login.
+func startPlaying(_ options: PlayOptions) {
     let videos = loadVideos(from: options.path, includeDuplicates: options.includeDuplicates)
     guard !videos.isEmpty else {
         fail("no .mp4/.mov/.m4v videos found at \(options.path)")
@@ -191,6 +223,12 @@ func cmdSet(_ args: [String]) {
         includeDuplicates: options.includeDuplicates,
         allowLowPower: options.allowLowPower))
     print(response.message ?? "ok")
+
+    do {
+        try SavedConfig(options).save()
+    } catch {
+        fputs("wallvid: warning: could not save settings for login: \(error)\n", stderr)
+    }
 }
 
 func cmdSimple(_ command: String) {
@@ -203,7 +241,8 @@ func cmdStatus() {
     do {
         response = try sendRequest(Request(command: "status"))
     } catch IPCError.notRunning {
-        print("not running")
+        print("agent:     not running")
+        print("login:     \(loginSummary())")
         exit(3)
     } catch {
         fail("\(error)")
@@ -223,15 +262,73 @@ func cmdStatus() {
         print("low power: \(s.allowLowPower ? "keeps playing" : "pauses")")
         if s.includeDuplicates { print("duplicates: included (--all)") }
     }
+    print("login:     \(loginSummary())")
+}
+
+func loginSummary() -> String {
+    guard LoginItem.isEnabled else { return "off" }
+    guard let saved = SavedConfig.load() else { return "on (nothing saved yet; run `wallvid set`)" }
+    return "on (plays \(saved.path))"
+}
+
+func cmdLogin(_ args: [String]) {
+    switch args.first {
+    case nil:
+        print("launch at login: \(loginSummary())")
+        if let program = LoginItem.registeredProgram, !FileManager.default.isExecutableFile(atPath: program) {
+            print("warning: login item points to a missing program: \(program)")
+            print("         run `wallvid login on` again to fix it")
+        }
+    case "on" where args.count == 1:
+        let program = invokedProgramPath()
+        do {
+            try LoginItem.enable(program: program)
+        } catch {
+            fail("could not write \(LoginItem.plistPath): \(error)")
+        }
+        print("launch at login: on")
+        if let saved = SavedConfig.load() {
+            print("at login it plays the last `wallvid set`: \(saved.path)")
+        } else {
+            print("nothing to play yet: run `wallvid set <folder>` once and it will be used at login")
+        }
+        if program.contains("/.build/") {
+            print("note: the login item runs \(program); move wallvid somewhere permanent (e.g. /usr/local/bin) and run `wallvid login on` again")
+        }
+        print("macOS may show a \"Background Items Added\" notice; it's listed under")
+        print("System Settings > General > Login Items & Extensions.")
+    case "off" where args.count == 1:
+        do {
+            try LoginItem.disable()
+        } catch {
+            fail("could not remove \(LoginItem.plistPath): \(error)")
+        }
+        print("launch at login: off (the wallpaper keeps running until `wallvid stop` or logout)")
+    default:
+        fail("usage: wallvid login [on|off]", code: 64)
+    }
 }
 
 // MARK: - Agent
 
 private var signalSources: [DispatchSourceSignal] = []
 
-func runAgent(_ args: [String], background: Bool) -> Never {
-    let initial = args.isEmpty ? nil : parsePlayOptions(args)
+func runAgent(_ args: [String], background: Bool, resume: Bool) -> Never {
+    var initial = args.isEmpty ? nil : parsePlayOptions(args)
     if background { LogFile.redirectOutput() }
+
+    // At login (`--resume`), replay the last `wallvid set`. Exiting 0 tells launchd not to retry.
+    if resume && initial == nil {
+        guard let saved = SavedConfig.load() else {
+            log("login: nothing saved yet (run `wallvid set`); not starting")
+            exit(0)
+        }
+        guard !loadVideos(from: saved.path, includeDuplicates: saved.includeDuplicates).isEmpty else {
+            log("login: no videos at \(saved.path); not starting")
+            exit(0)
+        }
+        initial = saved.options
+    }
 
     do {
         try Paths.ensureSupportDir()
@@ -239,6 +336,11 @@ func runAgent(_ args: [String], background: Bool) -> Never {
         fail("could not create \(Paths.supportDir.path): \(error)")
     }
     guard let lockFD = acquireAgentLock() else {
+        if background {
+            // Not an error for launchd or `wallvid set`: one agent is already doing the job.
+            log("another wallvid agent is already running; exiting")
+            exit(0)
+        }
         fail("another wallvid agent is already running")
     }
     _ = lockFD // held open for the life of the process
@@ -268,8 +370,13 @@ func runAgent(_ args: [String], background: Bool) -> Never {
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 guard let command = arguments.first else {
-    print(usage)
-    exit(64)
+    // Bare `wallvid` in a terminal: guided setup, or a control menu if it's running.
+    guard isatty(STDIN_FILENO) != 0, isatty(STDOUT_FILENO) != 0 else {
+        print(usage)
+        exit(64)
+    }
+    isAgentRunning() ? runControlMenu() : runSetupWizard()
+    exit(0)
 }
 arguments.removeFirst()
 
@@ -287,8 +394,16 @@ case "pause", "resume", "next", "stop":
 case "status":
     cmdStatus()
 case "agent":
-    let background = arguments.contains("--background") // internal: used by `wallvid set`
-    runAgent(arguments.filter { $0 != "--background" }, background: background)
+    // Internal flags: --background (used by `wallvid set` and login), --resume (login).
+    let internalFlags: Set<String> = ["--background", "--resume"]
+    runAgent(arguments.filter { !internalFlags.contains($0) },
+             background: arguments.contains("--background"),
+             resume: arguments.contains("--resume"))
+case "login":
+    cmdLogin(arguments)
+case "setup":
+    guard arguments.isEmpty else { fail("`setup` takes no arguments", code: 64) }
+    runSetupWizard()
 case "help", "-h", "--help":
     printHelp(arguments.first)
 case "version", "-v", "--version":
