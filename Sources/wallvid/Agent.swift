@@ -67,9 +67,14 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
     private var currentIndex = 0
 
     // Window + playback
-    private var window: NSWindow!
+    // One desktop-level window per display, all showing the same player (decoded once).
+    private struct Display {
+        let window: NSWindow
+        let layer: AVPlayerLayer
+        let occlusionObserver: NSObjectProtocol
+    }
+    private var displays: [CGDirectDisplayID: Display] = [:]
     private var player: AVQueuePlayer!
-    private var playerLayer: AVPlayerLayer!
     private var switchTimer: Timer?
     private var endObserver: NSObjectProtocol?
     private var occlusionDebounce: Timer?
@@ -84,13 +89,14 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
     private var lowPower = false
 
     private var playbackAllowed: Bool {
-        !urls.isEmpty && !userPaused && !occluded && !locked && !sleeping && sessionActive
+        !urls.isEmpty && !userPaused && !displays.isEmpty && !occluded && !locked && !sleeping && sessionActive
             && (allowLowPower || !lowPower)
     }
 
     private var blockReason: String {
         if urls.isEmpty { return "no playlist" }
         if userPaused { return "paused by user" }
+        if displays.isEmpty { return "no display" }
         if occluded { return "desktop covered" }
         if locked { return "screen locked" }
         if sleeping { return "display asleep" }
@@ -107,22 +113,6 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        guard let screen = NSScreen.main else {
-            log("no screen found")
-            NSApp.terminate(nil)
-            return
-        }
-
-        let frame = screen.frame
-        window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
-        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
-        window.ignoresMouseEvents = true
-        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        window.hasShadow = false
-        window.isOpaque = true
-        window.backgroundColor = .black
-        window.isReleasedWhenClosed = false
-        window.contentView = NSView(frame: NSRect(origin: .zero, size: frame.size))
 
         player = AVQueuePlayer()
         player.isMuted = true
@@ -130,12 +120,8 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
         // Critical: do not prevent display sleep.
         player.preventsDisplaySleepDuringVideoPlayback = false
 
-        playerLayer = AVPlayerLayer(player: player)
-        playerLayer.frame = window.contentView!.bounds
-        playerLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        playerLayer.videoGravity = .resizeAspectFill
-        window.contentView!.wantsLayer = true
-        window.contentView!.layer?.addSublayer(playerLayer)
+        // With no screens (e.g. lid closed, no monitor) we simply have no windows and stay paused.
+        syncDisplays()
 
         lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         installObservers()
@@ -185,13 +171,6 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
                 self.player.seek(to: .zero)
                 self.updatePlayback(reason: "looped current")
             }
-        }
-
-        // Occlusion pause (main power saver)
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-        ) { [weak self] _ in
-            self?.handleOcclusion()
         }
 
         let dnc = DistributedNotificationCenter.default()
@@ -279,7 +258,7 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
         restartSwitchTimer()
         // Don't read occlusion here: right after ordering front the window isn't reported
         // visible yet. The occlusion notification updates the gate a moment later.
-        window.orderFrontRegardless()
+        for display in displays.values { display.window.orderFrontRegardless() }
         updatePlayback(reason: "set")
         let summary = "\(urls.count) video(s) from \(options.path)"
         return Response(ok: true, message: playbackAllowed
@@ -299,7 +278,8 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
             source: source,
             interval: intervalSeconds,
             includeDuplicates: includeDuplicates,
-            allowLowPower: allowLowPower)
+            allowLowPower: allowLowPower,
+            displays: displays.count)
     }
 
     // MARK: - Playlist
@@ -330,6 +310,69 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
         log("interval switching every \(Int(intervalSeconds))s")
     }
 
+    // MARK: - Displays
+
+    private func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+
+    /// Makes the set of windows match the connected screens: adds, removes and resizes.
+    private func syncDisplays() {
+        var seen = Set<CGDirectDisplayID>()
+        for screen in NSScreen.screens {
+            guard let id = displayID(of: screen) else { continue }
+            seen.insert(id)
+            if let existing = displays[id] {
+                if existing.window.frame != screen.frame {
+                    existing.window.setFrame(screen.frame, display: true)
+                    log("display \(id) resized to \(Int(screen.frame.width))x\(Int(screen.frame.height))")
+                }
+            } else {
+                displays[id] = makeDisplay(for: screen)
+                if !urls.isEmpty { displays[id]!.window.orderFrontRegardless() }
+                log("display \(id) added (\(Int(screen.frame.width))x\(Int(screen.frame.height)))")
+            }
+        }
+        for (id, display) in displays where !seen.contains(id) {
+            NotificationCenter.default.removeObserver(display.occlusionObserver)
+            display.layer.player = nil
+            display.window.orderOut(nil)
+            display.window.close()
+            displays[id] = nil
+            log("display \(id) removed")
+        }
+    }
+
+    private func makeDisplay(for screen: NSScreen) -> Display {
+        // Created without `screen:` so the frame is in global coordinates (works for every display).
+        let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.setFrame(screen.frame, display: false)
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+        window.ignoresMouseEvents = true
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        window.hasShadow = false
+        window.isOpaque = true
+        window.backgroundColor = .black
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+        content.wantsLayer = true
+        window.contentView = content
+
+        let layer = AVPlayerLayer(player: player)
+        layer.frame = content.bounds
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        layer.videoGravity = .resizeAspectFill
+        content.layer?.addSublayer(layer)
+
+        // Occlusion pause (main power saver)
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            self?.handleOcclusion()
+        }
+        return Display(window: window, layer: layer, occlusionObserver: observer)
+    }
+
     // MARK: - Playback gate
 
     private func handleOcclusion() {
@@ -343,7 +386,8 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
     }
 
     private func syncOcclusionFromWindow() {
-        let newOccluded = !window.occlusionState.contains(.visible)
+        // Covered only when no display shows any part of the wallpaper.
+        let newOccluded = !displays.values.contains { $0.window.occlusionState.contains(.visible) }
         if newOccluded != occluded {
             log(newOccluded ? "occlusion hidden" : "occlusion visible")
         }
@@ -392,9 +436,7 @@ final class WallpaperController: NSObject, NSApplicationDelegate {
     }
 
     @objc private func screensChanged() {
-        guard let screen = NSScreen.main else { return }
-        window.setFrame(screen.frame, display: true)
-        playerLayer.frame = window.contentView!.bounds
+        syncDisplays()
         syncOcclusionFromWindow()
         updatePlayback(reason: "screens changed")
     }

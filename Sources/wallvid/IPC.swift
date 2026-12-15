@@ -37,6 +37,7 @@ struct AgentStatus: Codable {
     var interval: Double
     var includeDuplicates: Bool
     var allowLowPower: Bool
+    var displays: Int? = nil
 }
 
 struct Response: Codable {

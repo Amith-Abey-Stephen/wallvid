@@ -257,6 +257,7 @@ func cmdStatus() {
     }
     if let current = s.current { print("video:     [\(s.index + 1)/\(s.count)] \(current)") }
     if let source = s.source { print("source:    \(source)") }
+    if let n = s.displays { print("displays:  \(n)") }
     if s.count > 0 {
         print("switching: \(s.interval > 0 ? "every \(Int(s.interval))s" : "when each video ends")")
         print("low power: \(s.allowLowPower ? "keeps playing" : "pauses")")

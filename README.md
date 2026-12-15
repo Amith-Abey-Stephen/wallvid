@@ -2,7 +2,7 @@
 
 A tiny, open-source macOS tool that plays **videos from a folder** as a real desktop wallpaper (behind icons and widgets), with a focus on safety, simplicity, and low power use.
 
-> Status: **early prototype**. The CLI, background agent and launch at login work; multi-display and packaging are next.
+> Status: **early prototype**. The CLI, background agent, launch at login and multi-display work; packaging is next.
 
 ## Why
 
@@ -21,12 +21,13 @@ macOS doesn’t support arbitrary video wallpapers natively. Existing options ca
 - Occlusion changes are debounced to avoid flicker during transitions
 - Folder playlist (`.mp4`, `.mov`, `.m4v`), played to the end or switched on a timer
 - Duplicate filtering: if `name_optimized.mp4` exists, `name.mp4` is skipped (`--all` includes both)
+- Every connected display shows the same video from one shared player (decoded once); displays can be added/removed while it runs
 - A background agent controlled by the `wallvid` CLI over a Unix socket (owner-only, in `~/Library/Application Support/wallvid/`)
 
 ### Known limitations
 
 - Desktop only (no lock screen wallpaper)
-- Main screen only; multi-display is basic
+- Same video on every display (no per-display folders yet)
 - No menu bar or wallpaper restore yet
 - Not packaged/signed/notarized yet
 
@@ -123,7 +124,7 @@ Contributions are welcome.
 ### Good first areas
 - Validation: occlusion behavior across Spaces/fullscreen/Stage Manager
 - Power measurements (playing vs covered vs locked) with reproducible notes
-- Multi-display handling with one shared `AVPlayer`
+- Multi-display testing (hot-plug, different resolutions, arrangement changes)
 - Folder scanning/filtering and playlist logic
 
 ### Development workflow
